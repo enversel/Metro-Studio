@@ -5,10 +5,11 @@ using UnityEngine.Scripting;
 namespace MetroStudio
 {
     /// <summary>
-    /// UI state for the station builder overlay. Placement logic does
-    /// not exist yet; this system only owns the overlay state machine
-    /// (open/closed, phase, ground/underground mode, counts) and
-    /// exposes it to the React UI through bindings.
+    /// UI state for the station builder overlay. Owns the overlay
+    /// state machine (open/closed, phase, ground/underground mode),
+    /// mirrors it into BuilderState for the placement tool/overlay,
+    /// activates the tool on phase 1, and exposes everything to the
+    /// React UI through bindings. Counts are polled from the plan.
     ///
     /// Binding group is the mod id "MetroStudio"; the TypeScript side
     /// mirrors every name in UI/src/mods/bindings.ts. Rename both
@@ -31,6 +32,10 @@ namespace MetroStudio
         private ValueBinding<int> _platformCount;
         private ValueBinding<int> _exitCount;
         private ValueBinding<bool> _canAdvance;
+        private ValueBinding<int> _undergroundCount;
+        private ValueBinding<bool> _hasSurface;
+        private ValueBinding<int> _nextDepth;
+        private ValueBinding<int> _angleDeg;
 
         [Preserve]
         protected override void OnCreate()
@@ -43,6 +48,10 @@ namespace MetroStudio
             AddBinding(_platformCount = new ValueBinding<int>(Group, "PlatformCount", 0));
             AddBinding(_exitCount = new ValueBinding<int>(Group, "ExitCount", 0));
             AddBinding(_canAdvance = new ValueBinding<bool>(Group, "CanAdvance", false));
+            AddBinding(_undergroundCount = new ValueBinding<int>(Group, "UndergroundCount", 0));
+            AddBinding(_hasSurface = new ValueBinding<bool>(Group, "HasSurface", false));
+            AddBinding(_nextDepth = new ValueBinding<int>(Group, "NextDepth", -20));
+            AddBinding(_angleDeg = new ValueBinding<int>(Group, "AngleDeg", 0));
 
             AddBinding(new TriggerBinding(Group, "TogglePanel", TogglePanel));
             AddBinding(new TriggerBinding<bool>(Group, "SetPanelOpen", SetPanelOpen));
@@ -54,29 +63,73 @@ namespace MetroStudio
         [Preserve]
         protected override void OnUpdate()
         {
-            // State changes are pushed from the trigger handlers;
-            // nothing to poll per frame yet.
+            // The tool writes BuilderState (placements, Esc-close);
+            // poll it so bindings stay in sync without cross-system
+            // calls from the tool.
+            if (_panelOpen.value != BuilderState.PanelOpen)
+                _panelOpen.Update(BuilderState.PanelOpen);
+            SyncCounts();
+        }
+
+        private void SyncCounts()
+        {
+            BuilderState.SyncSettings();
+            var plan = BuilderState.Plan;
+            if (_platformCount.value != plan.TotalCount)
+                _platformCount.Update(plan.TotalCount);
+            if (_undergroundCount.value != plan.UndergroundCount)
+                _undergroundCount.Update(plan.UndergroundCount);
+            if (_hasSurface.value != plan.HasSurface)
+                _hasSurface.Update(plan.HasSurface);
+            int nextDepth = (int)System.Math.Round(plan.NextUndergroundDepth);
+            if (_nextDepth.value != nextDepth) _nextDepth.Update(nextDepth);
+            int angle = (int)System.Math.Round(BuilderState.AngleDeg);
+            if (_angleDeg.value != angle) _angleDeg.Update(angle);
+            RefreshCanAdvance();
+        }
+
+        /// <summary>
+        /// The placement tool owns input only while the overlay is
+        /// open on phase 1. Resolved lazily here (not in OnCreate) to
+        /// avoid system-creation cycles.
+        /// </summary>
+        private void SyncToolActivation()
+        {
+            var tool = World.GetExistingSystemManaged<MetroStudioToolSystem>();
+            if (tool == null) return;
+            if (BuilderState.PanelOpen && BuilderState.Phase == PhasePlatform)
+                tool.Activate();
+            else
+                tool.Deactivate();
         }
 
         private void TogglePanel() => SetPanelOpen(!_panelOpen.value);
 
         private void SetPanelOpen(bool open)
         {
-            if (_panelOpen.value == open) return;
+            if (_panelOpen.value == open && BuilderState.PanelOpen == open) return;
             _panelOpen.Update(open);
+            BuilderState.PanelOpen = open;
             if (open)
             {
-                // Every fresh session starts at platform placement.
+                // Every fresh session starts at platform placement,
+                // underground first. Placed records are kept so
+                // closing the panel does not lose work.
                 _phase.Update(PhasePlatform);
+                BuilderState.Phase = PhasePlatform;
                 _surfaceMode.Update(false);
-                RefreshCanAdvance();
+                BuilderState.SurfaceMode = false;
+                SyncCounts();
             }
+            SyncToolActivation();
         }
 
         private void SetSurfaceMode(bool surface)
         {
             if (_phase.value != PhasePlatform) return;
             if (_surfaceMode.value != surface) _surfaceMode.Update(surface);
+            BuilderState.SurfaceMode = surface;
+            SyncToolActivation();
         }
 
         private void NextPhase()
@@ -85,7 +138,9 @@ namespace MetroStudio
             if (_phase.value < PhaseConfirm)
             {
                 _phase.Update(_phase.value + 1);
+                BuilderState.Phase = _phase.value;
                 RefreshCanAdvance();
+                SyncToolActivation();
             }
         }
 
@@ -94,7 +149,9 @@ namespace MetroStudio
             if (_phase.value > PhasePlatform)
             {
                 _phase.Update(_phase.value - 1);
+                BuilderState.Phase = _phase.value;
                 RefreshCanAdvance();
+                SyncToolActivation();
             }
         }
 
@@ -115,12 +172,5 @@ namespace MetroStudio
             if (_canAdvance.value != can) _canAdvance.Update(can);
         }
 
-        // Called by the placement tool once it exists.
-        internal void SetCounts(int platforms, int exits)
-        {
-            if (_platformCount.value != platforms) _platformCount.Update(platforms);
-            if (_exitCount.value != exits) _exitCount.Update(exits);
-            RefreshCanAdvance();
-        }
     }
 }

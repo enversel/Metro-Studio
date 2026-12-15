@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useValue } from "cs2/api";
 import {
+  angleDeg$,
   canAdvance$,
   exitCount$,
+  hasSurface$,
+  nextDepth$,
   nextPhase,
   panelOpen$,
   phase$,
@@ -11,6 +14,7 @@ import {
   setPanelOpen,
   setSurfaceMode,
   surfaceMode$,
+  undergroundCount$,
 } from "./bindings";
 import { useText } from "./text";
 import styles from "./panel.module.css";
@@ -23,9 +27,8 @@ const PHASE_KEYS = [
 ] as const;
 
 /**
- * Station builder overlay. Placement does not exist yet, so counts
- * stay at zero and Next stays disabled until the tool reports real
- * numbers through the bindings.
+ * Station builder overlay. Phase 1 placement is live: counts and
+ * the next-platform status come from the tool through bindings.
  *
  * Click isolation: every mouse event on the panel stops here, so
  * clicks on the overlay never reach the placement tool underneath
@@ -39,6 +42,10 @@ export const MetroStudioPanel = () => {
   const platforms = useValue(platformCount$);
   const exits = useValue(exitCount$);
   const canAdvance = useValue(canAdvance$);
+  const underground = useValue(undergroundCount$);
+  const hasSurface = useValue(hasSurface$);
+  const nextDepth = useValue(nextDepth$);
+  const angle = useValue(angleDeg$);
 
   // Draggable window: position in px, kept in state so it survives
   // close/reopen. Default: upper right, clear of the toolbar.
@@ -178,6 +185,18 @@ export const MetroStudioPanel = () => {
           >
             {t("overlay.underground", "Underground")}
           </button>
+        </div>
+      )}
+
+      {phase === 1 && (
+        <div className={styles.hint}>
+          {surface
+            ? hasSurface
+              ? t("overlay.surfacePlaced", "Surface platform placed. Right-click to undo.")
+              : t("overlay.nextSurface", "Placing: surface platform ({0}°). Q/E rotate, click to place, right-click to undo.", angle)
+            : underground >= 4
+              ? t("overlay.undergroundFull", "Underground platforms full (4). Right-click to undo.")
+              : t("overlay.nextUnderground", "Placing: underground platform {0} ({1} m). Q/E rotate, click to place, right-click to undo.", underground + 1, nextDepth)}
         </div>
       )}
 

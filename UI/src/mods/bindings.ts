@@ -13,6 +13,10 @@ export const surfaceMode$ = bindValue<boolean>(MOD, "SurfaceMode", false);
 export const platformCount$ = bindValue<number>(MOD, "PlatformCount", 0);
 export const exitCount$ = bindValue<number>(MOD, "ExitCount", 0);
 export const canAdvance$ = bindValue<boolean>(MOD, "CanAdvance", false);
+export const undergroundCount$ = bindValue<number>(MOD, "UndergroundCount", 0);
+export const hasSurface$ = bindValue<boolean>(MOD, "HasSurface", false);
+export const nextDepth$ = bindValue<number>(MOD, "NextDepth", -20);
+export const angleDeg$ = bindValue<number>(MOD, "AngleDeg", 0);
 
 export const togglePanel = () => trigger(MOD, "TogglePanel");
 export const setPanelOpen = (open: boolean) =>

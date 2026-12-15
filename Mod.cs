@@ -8,8 +8,8 @@ namespace MetroStudio
 {
     /// <summary>
     /// Metro Studio entry point. Registers the options page, the
-    /// language files, and the overlay UI system. The placement tool
-    /// itself comes in a later step.
+    /// language files, the overlay UI, the phase-1 placement tool,
+    /// and its footprint overlay.
     /// </summary>
     public class Mod : IMod
     {
@@ -38,7 +38,9 @@ namespace MetroStudio
 
             Localization.Register(_setting);
 
+            updateSystem.UpdateAt<MetroStudioToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<MetroStudioUISystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateAt<MetroStudioOverlaySystem>(SystemUpdatePhase.Rendering);
 
             log.Info("Metro Studio loaded.");
         }
