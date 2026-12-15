@@ -57,14 +57,42 @@ namespace MetroStudio
         // grade-separated platform visual the mod exists for.
         private const string PlatformSourceName = "SubwayStationElevated01";
         private const int ReadyDelayFrames = 3;
+        // Depth clones every 5 m: origin stays at ground level
+        // (lot/terraform at the surface, like vanilla
+        // SubwayStation01) and the platform body is shifted down
+        // inside the prefab. Sinking the building origin instead
+        // made the lot carve a pit to the origin height despite
+        // DontRaise/DontLower (in-game 2026-12-15).
+        private static readonly int[] CloneDepths =
+            { -10, -15, -20, -25, -30, -35, -40, -45, -50 };
+        private const string TrackPrefabName = "Double Subway Track";
 
         private PrefabSystem _prefabs;
         private EntityQuery _buildings;
         private int _attempts;
         private bool _failed;
 
+        /// <summary>Legacy sunk-origin clone, kept registered so
+        /// stations built before depth clones still resolve.</summary>
         public Entity PlatformPrefab { get; private set; }
         public Entity ExitPrefab { get; private set; }
+        private readonly Dictionary<int, Entity> _depthClones =
+            new Dictionary<int, Entity>();
+        private bool _trackWaitLogged;
+
+        /// <summary>Depth clone whose track sits at the given
+        /// depth with the building origin at ground level, or
+        /// Null when the depth has no clone / is not ready.</summary>
+        public Entity PlatformPrefabForDepth(double depth)
+        {
+            int key = (int)Math.Round(depth);
+            if (Math.Abs(depth - key) > 0.01) return Entity.Null;
+            return _depthClones.TryGetValue(key, out var e)
+                && IsReady(e) ? e : Entity.Null;
+        }
+
+        private static string DepthCloneName(int depth)
+            => PlatformPrefabName + " " + depth;
         public int RegisteredFrame { get; private set; } = -1;
 
         /// <summary>Clone ready to build with (registered + archetype exists).</summary>
@@ -89,15 +117,26 @@ namespace MetroStudio
         protected override void OnUpdate()
         {
             if (_failed) return;
-            if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null) return;
+            if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null
+                && _depthClones.Count >= CloneDepths.Length) return;
             if (_buildings.IsEmptyIgnoreFilter) return;
             _attempts++;
             try
             {
                 // Already registered (world reload): just map them.
-                PlatformPrefab = FindExisting(PlatformPrefabName);
-                ExitPrefab = FindExisting(ExitPrefabName);
-                if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null)
+                if (PlatformPrefab == Entity.Null)
+                    PlatformPrefab = FindExisting(PlatformPrefabName);
+                if (ExitPrefab == Entity.Null)
+                    ExitPrefab = FindExisting(ExitPrefabName);
+                foreach (int depth in CloneDepths)
+                    if (!_depthClones.ContainsKey(depth))
+                    {
+                        var existing = FindExisting(DepthCloneName(depth));
+                        if (existing != Entity.Null)
+                            _depthClones[depth] = existing;
+                    }
+                if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null
+                    && _depthClones.Count >= CloneDepths.Length)
                 {
                     if (RegisteredFrame < 0)
                         RegisteredFrame = UnityEngine.Time.frameCount;
@@ -107,16 +146,48 @@ namespace MetroStudio
                 var source = FindSource(SourceName);
                 var platformSource = FindSource(PlatformSourceName);
                 if (source == null || platformSource == null) return;
+                // The plain track prefab loads after buildings;
+                // registering before it exists would bake the
+                // elevated Station Middle track into the clones
+                // for the whole session (its Elevated composition
+                // nodes do not snap to underground tunnel track).
+                var track = FindTrackPrefab();
+                if (track == null && _attempts <= 600)
+                {
+                    if (!_trackWaitLogged)
+                    {
+                        _trackWaitLogged = true;
+                        Mod.log.Info("Metro Studio: waiting for net "
+                            + "prefabs before registering station clones.");
+                    }
+                    return;
+                }
+                if (track == null)
+                    Mod.log.Warn("Metro Studio: plain track prefab '"
+                        + TrackPrefabName + "' not found; platform "
+                        + "clones keep the elevated station track.");
                 if (PlatformPrefab == Entity.Null)
-                    PlatformPrefab = Register(
-                        MakePlatformClone(platformSource));
+                    PlatformPrefab = Register(MakePlatformClone(
+                        platformSource, PlatformPrefabName, 0f, track));
+                foreach (int depth in CloneDepths)
+                    if (!_depthClones.ContainsKey(depth))
+                    {
+                        // Track local y=+10 in the source; shift
+                        // the whole body so the track lands on
+                        // the clone depth, origin at ground.
+                        var e = Register(MakePlatformClone(
+                            platformSource, DepthCloneName(depth),
+                            depth - 10f, track));
+                        if (e != Entity.Null) _depthClones[depth] = e;
+                    }
                 if (ExitPrefab == Entity.Null)
                     ExitPrefab = Register(MakeExitClone(source));
                 if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null)
                 {
                     RegisteredFrame = UnityEngine.Time.frameCount;
                     Mod.log.Info("Metro Studio: pruned station clones registered "
-                        + $"({PlatformPrefabName}, {ExitPrefabName}).");
+                        + $"({PlatformPrefabName} + {_depthClones.Count} depth "
+                        + $"clones, {ExitPrefabName}).");
                 }
             }
             catch (Exception e)
@@ -147,6 +218,21 @@ namespace MetroStudio
             return null;
         }
 
+        /// <summary>Plain double subway track (the track vanilla
+        /// SubwayStation01 carries), by exact name scan.</summary>
+        private NetPrefab FindTrackPrefab()
+        {
+            var query = GetEntityQuery(
+                ComponentType.ReadOnly<PrefabData>(),
+                ComponentType.ReadOnly<NetData>());
+            using var list = query.ToEntityArray(Allocator.Temp);
+            for (int i = 0; i < list.Length; i++)
+                if (_prefabs.TryGetPrefab<NetPrefab>(list[i], out var n)
+                    && n != null && n.name == TrackPrefabName)
+                    return n;
+            return null;
+        }
+
         private Entity Register(BuildingPrefab clone)
         {
             if (clone == null) return Entity.Null;
@@ -168,40 +254,142 @@ namespace MetroStudio
         /// pillars, pavement) are pruned so nothing surfaces.
         /// </summary>
         private static BuildingPrefab MakePlatformClone(
-            BuildingPrefab source)
+            BuildingPrefab source, string name, float shiftY,
+            NetPrefab plainTrack)
         {
-            var clone = (BuildingPrefab)source.Clone(PlatformPrefabName);
+            var clone = (BuildingPrefab)source.Clone(name);
             // Mesh 0 is the platform structure; mesh 1 is the
             // pillar/legs down to the ground, which must not poke
             // through the surface from underground.
-            if (clone.m_Meshes != null && clone.m_Meshes.Length > 1)
-                clone.m_Meshes = new[] { clone.m_Meshes[0] };
+            if (clone.m_Meshes != null && clone.m_Meshes.Length > 0)
+            {
+                // Copy, never mutate: Clone may share info
+                // objects with the source and sibling clones, and
+                // nine depth clones shifting shared infos would
+                // accumulate.
+                var src = clone.m_Meshes[0];
+                clone.m_Meshes = new[]
+                {
+                    new ObjectMeshInfo
+                    {
+                        m_Mesh = src.m_Mesh,
+                        m_Position = src.m_Position
+                            + new float3(0f, shiftY, 0f),
+                        m_Rotation = src.m_Rotation,
+                        m_RequireState = src.m_RequireState,
+                        m_IsPlaceholder = src.m_IsPlaceholder,
+                    },
+                };
+            }
             clone.m_LotWidth = 1;
             clone.m_LotDepth = 1;
-            var terraform = clone.AddOrGetComponent<BuildingTerraformOverride>();
+            // Zero every terraform offset: the source carries
+            // level offsets sized for its 19-cell lot
+            // (m_LevelMinOffset.x=49.25, m_LevelMaxOffset.x=-53.3),
+            // which against a 1x1 lot inverts the level area.
+            clone.Remove<BuildingTerraformOverride>();
+            var terraform = clone.AddComponent<BuildingTerraformOverride>();
+            terraform.m_LevelMinOffset = float2.zero;
+            terraform.m_LevelMaxOffset = float2.zero;
+            terraform.m_LevelFrontLeft = float2.zero;
+            terraform.m_LevelFrontRight = float2.zero;
+            terraform.m_LevelBackLeft = float2.zero;
+            terraform.m_LevelBackRight = float2.zero;
+            terraform.m_SmoothMinOffset = float2.zero;
+            terraform.m_SmoothMaxOffset = float2.zero;
+            terraform.m_HeightOffset = 0f;
+            terraform.m_AdditionalSmoothAreas =
+                new BuildingTerraformOverride.SubLot[0];
             terraform.m_DontRaise = true;
             terraform.m_DontLower = true;
 
             PruneSubObjects(clone, keep: info =>
                 info.m_Position.y >= 10f && info.m_ParentMesh != 1);
-            // Track subnet already is Station Middle with the
-            // Elevated upgrade (survey); keep it untouched so the
-            // platform composition pieces render. ParentMesh=0
-            // stays valid because mesh 0 is kept.
+            ShiftSubObjects(clone, shiftY);
+            // Track subnet: swap the elevated Station Middle
+            // track for the plain Double Subway Track with the
+            // Tunnel upgrade, exactly what vanilla SubwayStation01
+            // carries underground. The platform visual comes from
+            // the building mesh now, and plain-track tunnel nodes
+            // are what the underground track tool snaps to; the
+            // Elevated composition nodes did not connect
+            // (in-game 2026-12-15). Ends extended to x=+-100 like
+            // SubwayStation01 (source ends at +-92).
             PruneSubNets(clone, keep: info =>
                 NameOf(info.m_NetPrefab).Contains("Subway Track"));
+            if (clone.TryGet<ObjectSubNets>(out var subNets)
+                && subNets.m_SubNets != null)
+            {
+                var copies = new ObjectSubNetInfo[subNets.m_SubNets.Length];
+                for (int i = 0; i < copies.Length; i++)
+                {
+                    var src = subNets.m_SubNets[i];
+                    copies[i] = new ObjectSubNetInfo
+                    {
+                        m_NetPrefab = src.m_NetPrefab,
+                        m_BezierCurve = src.m_BezierCurve,
+                        m_NodeIndex = src.m_NodeIndex,
+                        m_ParentMesh = src.m_ParentMesh,
+                        m_Upgrades = src.m_Upgrades,
+                    };
+                }
+                subNets.m_SubNets = copies;
+                foreach (var info in subNets.m_SubNets)
+                {
+                    if (plainTrack != null) info.m_NetPrefab = plainTrack;
+                    info.m_Upgrades = new[]
+                        { NetPieceRequirements.Tunnel };
+                    var curve = info.m_BezierCurve;
+                    curve.a = new float3(Math.Sign(curve.a.x) * 100f,
+                        curve.a.y + shiftY, curve.a.z);
+                    curve.b.y += shiftY;
+                    curve.c.y += shiftY;
+                    curve.d = new float3(Math.Sign(curve.d.x) * 100f,
+                        curve.d.y + shiftY, curve.d.z);
+                    info.m_BezierCurve = curve;
+                }
+            }
 
             clone.Remove<ObjectSubAreas>();
             clone.Remove<ObjectSubLanes>();
             clone.Remove<StandingObject>();
+            // NetObject (Attached, Overhead, sets WideMedian +
+            // MiddlePlatform composition state) belongs to the
+            // elevated station attaching to its track; underground
+            // it can only fight the tunnel composition.
+            clone.Remove<NetObject>();
             clone.Remove<UIObject>();
             clone.Remove<Unlockable>();
             clone.Remove<UnlockOnBuild>();
             clone.Remove<ObsoleteIdentifiers>();
             clone.Remove<EffectSource>();
-            Mod.log.Info("Metro Studio: platform clone from "
-                + PlatformSourceName + " (platform mesh + station track).");
             return clone;
+        }
+
+        private static void ShiftSubObjects(
+            BuildingPrefab clone, float shiftY)
+        {
+            if (!clone.TryGet<ObjectSubObjects>(out var subObjects)
+                || subObjects.m_SubObjects == null) return;
+            var copies = new ObjectSubObjectInfo[subObjects.m_SubObjects.Length];
+            for (int i = 0; i < copies.Length; i++)
+            {
+                var src = subObjects.m_SubObjects[i];
+                copies[i] = new ObjectSubObjectInfo
+                {
+                    m_Object = src.m_Object,
+                    m_Position = src.m_Position
+                        + new float3(0f, shiftY, 0f),
+                    m_Rotation = src.m_Rotation,
+                    m_ParentMesh = src.m_ParentMesh,
+                    m_GroupIndex = src.m_GroupIndex,
+                    m_Probability = src.m_Probability,
+                    m_Age = src.m_Age,
+                    m_PreserveAge = src.m_PreserveAge,
+                    m_ColorVariation = src.m_ColorVariation,
+                };
+            }
+            subObjects.m_SubObjects = copies;
         }
 
         /// <summary>Entrance only: no track, no stops, no station.</summary>

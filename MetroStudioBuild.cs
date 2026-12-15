@@ -124,8 +124,16 @@ namespace MetroStudio
             {
                 Entity prefab;
                 float trackLocalY = PlatformTrackLocalY;
+                // Depth clone: body pre-shifted inside the prefab,
+                // origin at ground level (no lot pit). Legacy
+                // clone / vanilla fallback: origin sunk so the
+                // built-in track lands on the planned depth.
+                bool depthClone = false;
                 if (p.Surface)
                     prefab = FindPrefab("SubwayStation02");
+                else if ((prefab = clones.PlatformPrefabForDepth(p.Depth))
+                    != Entity.Null)
+                    depthClone = true;
                 else if (clones.IsReady(clones.PlatformPrefab))
                     prefab = clones.PlatformPrefab;
                 else
@@ -151,11 +159,7 @@ namespace MetroStudio
                         + "using terrain.");
                     groundY = sampled;
                 }
-                // Underground: shift the origin so the built-in
-                // track lands on the planned depth (clone track
-                // local y=+10, fallback y=-20). The clone lot is
-                // 1x1 with terraform off, so nothing surfaces.
-                double originOffset = p.Surface
+                double originOffset = p.Surface || depthClone
                     ? 0 : p.Depth - trackLocalY;
                 var pos = new float3((float)p.X,
                     (float)(groundY + originOffset), (float)p.Z);
