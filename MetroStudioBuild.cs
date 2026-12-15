@@ -5,6 +5,7 @@ using Colossal.Mathematics;
 using Game.Common;
 using Game.Net;
 using Game.Prefabs;
+using Game.Simulation;
 using Game.Tools;
 using MetroStudio.Core;
 using Unity.Collections;
@@ -47,6 +48,8 @@ namespace MetroStudio
             new Dictionary<string, Entity>();
         private EntityQuery _tempQuery;
         private bool _tempQueryReady;
+        private int _emittedPedSegments;
+        private int _emittedObjects;
 
         private const float PedPieceLength = 40f;
         // Platform walking level relative to track depth:
@@ -113,6 +116,8 @@ namespace MetroStudio
 
             var clones = World.GetOrCreateSystemManaged<StationClonePrefabSystem>();
             int objects = 0, nets = 0;
+            _emittedPedSegments = 0;
+            _emittedObjects = 0;
             foreach (var p in BuilderState.Plan.Platforms)
             {
                 Entity prefab;
@@ -127,6 +132,21 @@ namespace MetroStudio
                     prefab = FindPrefab("SubwayStation01");
                 }
                 if (prefab == Entity.Null) continue;
+                // Surface station (SubwayStation02: bounds y 0..11.8,
+                // track at local y=0, survey 2026-12-15) must sit on
+                // the terrain at its centre. The planned GroundY is
+                // the cursor raycast height, which can be a road-edge
+                // or slope height and left the station half-buried;
+                // re-sample the terrain here and trust that instead.
+                double groundY = p.GroundY;
+                if (p.Surface)
+                {
+                    float sampled = SampleTerrainY((float)p.X, (float)p.Z);
+                    Mod.log.Info("Metro Studio: surface platform height "
+                        + $"planned={p.GroundY:F2} terrain={sampled:F2}, "
+                        + "using terrain.");
+                    groundY = sampled;
+                }
                 // Underground: shift the origin so the built-in
                 // -20 m track lands on the planned depth. The
                 // platform clone has no entrance mesh or lot, so
@@ -134,7 +154,7 @@ namespace MetroStudio
                 double originOffset = p.Surface
                     ? 0 : p.Depth - UndergroundTrackDepth;
                 var pos = new float3((float)p.X,
-                    (float)(p.GroundY + originOffset), (float)p.Z);
+                    (float)(groundY + originOffset), (float)p.Z);
                 EmitObject(prefab, pos, (float)p.AngleDeg,
                     (float)originOffset);
                 objects++;
@@ -168,8 +188,12 @@ namespace MetroStudio
                     + "station built without pedestrian connections.");
             }
 
+            _emittedObjects = objects;
+            _emittedPedSegments = nets;
             Mod.log.Info($"Metro Studio: build emitted {objects} objects, "
-                + $"{nets} pedestrian segments (group {_groupId}).");
+                + $"{nets} pedestrian segments (group {_groupId}). "
+                + "Pedestrian paths use Invisible Pedestrian Path, so "
+                + "they are not visible in game by design.");
             _buildStep = BuildStep.Materializing;
             _buildFrame = frame;
         }
@@ -376,9 +400,50 @@ namespace MetroStudio
                 ComponentType.Exclude<Deleted>());
             using (var found = query.ToEntityArray(Allocator.Temp))
             {
+                int objects = 0, pedEdges = 0, pedNodes = 0;
+                int isolatedNodes = 0, danglingEnds = 0;
+                float pedLength = 0f;
+                var nodeDegree = new Dictionary<Entity, int>();
                 for (int i = 0; i < found.Length; i++)
-                    if (EntityManager.GetComponentData<MetroStationMember>(found[i]).GroupId == _groupId)
-                        members++;
+                {
+                    var e = found[i];
+                    if (EntityManager.GetComponentData<MetroStationMember>(e).GroupId != _groupId)
+                        continue;
+                    members++;
+                    if (EntityManager.HasComponent<Edge>(e))
+                    {
+                        pedEdges++;
+                        var edge = EntityManager.GetComponentData<Edge>(e);
+                        foreach (var node in new[] { edge.m_Start, edge.m_End })
+                        {
+                            if (node == Entity.Null || !EntityManager.Exists(node))
+                                danglingEnds++;
+                            else
+                                nodeDegree[node] = nodeDegree.TryGetValue(node, out int d) ? d + 1 : 1;
+                        }
+                        if (EntityManager.HasComponent<Curve>(e))
+                            pedLength += EntityManager.GetComponentData<Curve>(e).m_Length;
+                    }
+                    else if (EntityManager.HasComponent<Game.Net.Node>(e))
+                        pedNodes++;
+                    else
+                        objects++;
+                }
+                foreach (var kv in nodeDegree)
+                    if (kv.Value < 2) isolatedNodes++;
+                Mod.log.Info("Metro Studio: build diagnostics group "
+                    + $"{_groupId}: objects {objects}/{_emittedObjects}, "
+                    + $"pedestrian edges {pedEdges}/{_emittedPedSegments} "
+                    + $"({pedLength:F0} m total), tagged nodes {pedNodes}, "
+                    + $"distinct end nodes {nodeDegree.Count}, "
+                    + $"degree<2 ends {isolatedNodes}, "
+                    + $"missing end nodes {danglingEnds}. "
+                    + "Degree<2 ends are expected at exit/platform "
+                    + "terminals; missing ends or edges << emitted "
+                    + "means connections failed to materialise.");
+                if (_emittedPedSegments > 0 && pedEdges == 0)
+                    Mod.log.Warn("Metro Studio: NO pedestrian segments "
+                        + "survived Apply; exits are not connected.");
             }
 
             WriteReceipt(members);
@@ -450,6 +515,23 @@ namespace MetroStudio
 
         private static readonly System.Globalization.CultureInfo Inv =
             System.Globalization.CultureInfo.InvariantCulture;
+
+        private float SampleTerrainY(float x, float z)
+        {
+            try
+            {
+                var terrain = World.GetOrCreateSystemManaged<TerrainSystem>();
+                var heights = terrain.GetHeightData(true);
+                float h = TerrainUtils.SampleHeight(ref heights,
+                    new float3(x, 0f, z));
+                return math.isfinite(h) ? h : 0f;
+            }
+            catch (Exception e)
+            {
+                Mod.log.Warn("Metro Studio: terrain sample failed: " + e.Message);
+                return 0f;
+            }
+        }
 
         /// <summary>Prefab entity by exact name, cached (survey approach).</summary>
         private Entity FindPrefab(string name)

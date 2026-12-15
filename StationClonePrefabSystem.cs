@@ -42,6 +42,15 @@ namespace MetroStudio
         public const string PlatformPrefabName = "MetroStudio Underground Platform";
         public const string ExitPrefabName = "MetroStudio Station Exit";
         private const string SourceName = "SubwayStation01";
+        // SubwayStation01 has NO underground platform mesh: its only
+        // mesh is the entrance building (bounds y -6.3..5, survey
+        // 2026-12-15), so the pruned platform was invisible except
+        // for track/stops. Borrow the small surface station's mesh
+        // (SubwayStation03, 151.6x31.6, track at its local y=0,
+        // z=-4) as the underground platform visual, sunk to the
+        // built-in track level y=-20 and shifted z+4 so its track
+        // centreline aligns with SubwayStation01's (z=0).
+        private const string PlatformMeshSourceName = "SubwayStation03";
         private const int ReadyDelayFrames = 3;
 
         private PrefabSystem _prefabs;
@@ -90,11 +99,13 @@ namespace MetroStudio
                     return;
                 }
 
-                var source = FindSource();
+                var source = FindSource(SourceName);
                 if (source == null) return; // prefabs not loaded yet
+                var meshSource = FindSource(PlatformMeshSourceName);
+                if (meshSource == null) return;
 
                 if (PlatformPrefab == Entity.Null)
-                    PlatformPrefab = Register(MakePlatformClone(source));
+                    PlatformPrefab = Register(MakePlatformClone(source, meshSource));
                 if (ExitPrefab == Entity.Null)
                     ExitPrefab = Register(MakeExitClone(source));
                 if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null)
@@ -122,12 +133,12 @@ namespace MetroStudio
             return Entity.Null;
         }
 
-        private BuildingPrefab FindSource()
+        private BuildingPrefab FindSource(string name)
         {
             using var list = _buildings.ToEntityArray(Allocator.Temp);
             for (int i = 0; i < list.Length; i++)
                 if (_prefabs.TryGetPrefab<BuildingPrefab>(list[i], out var b)
-                    && b != null && b.name == SourceName)
+                    && b != null && b.name == name)
                     return b;
             return null;
         }
@@ -145,10 +156,27 @@ namespace MetroStudio
         }
 
         /// <summary>Underground body only: no entrance, no surface parts.</summary>
-        private static BuildingPrefab MakePlatformClone(BuildingPrefab source)
+        private static BuildingPrefab MakePlatformClone(
+            BuildingPrefab source, BuildingPrefab meshSource)
         {
             var clone = (BuildingPrefab)source.Clone(PlatformPrefabName);
-            clone.m_Meshes = new ObjectMeshInfo[0];
+            // Entrance mesh out, borrowed platform mesh in (see
+            // PlatformMeshSourceName). Mesh index stays 0, so
+            // sub-objects parented to mesh 0 keep their anchor.
+            if (meshSource.m_Meshes != null && meshSource.m_Meshes.Length > 0)
+            {
+                var mesh = meshSource.m_Meshes[0];
+                mesh.m_Position = new float3(0f, -20f, 4f);
+                clone.m_Meshes = new[] { mesh };
+                Mod.log.Info("Metro Studio: platform clone mesh = "
+                    + NameOf(mesh.m_Mesh) + " at local (0,-20,4).");
+            }
+            else
+            {
+                clone.m_Meshes = new ObjectMeshInfo[0];
+                Mod.log.Warn("Metro Studio: SubwayStation03 has no mesh; "
+                    + "underground platform will be invisible.");
+            }
             clone.m_LotWidth = 1;
             clone.m_LotDepth = 1;
             var terraform = clone.AddOrGetComponent<BuildingTerraformOverride>();
@@ -223,6 +251,8 @@ namespace MetroStudio
             var kept = new List<ObjectSubObjectInfo>();
             foreach (var info in subObjects.m_SubObjects)
                 if (keep(info)) kept.Add(info);
+            Mod.log.Info($"Metro Studio: clone '{clone.name}' sub-objects "
+                + $"{kept.Count}/{subObjects.m_SubObjects.Length} kept.");
             subObjects.m_SubObjects = kept.ToArray();
         }
 
