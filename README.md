@@ -52,8 +52,22 @@ same Mods folder; it needs `CSII_USERDATAPATH`, so run it from a
 terminal opened after the toolchain install. Check the log for
 `Metro Studio loaded.`
 
-After pulling new commits, repeat `git pull`, `dotnet build`, and
-`npm run build` in `UI/` (run `npm install` again only when
-`UI/package.json` changed).
+After pulling new commits, always rebuild in this exact order
+(run `npm install` again only when `UI/package.json` changed):
+
+```powershell
+git pull
+dotnet build
+cd UI
+npm run build
+cd ..
+```
+
+**Build order matters:** `dotnet build` redeploys the C# side into
+the Mods folder and can remove the previously built UI bundle
+(`MetroStudio.mjs` / `MetroStudio.css`) from that folder, which
+makes the toolbar button disappear even though the mod itself
+loads. Always run `npm run build` in `UI/` **after**
+`dotnet build`, never before it.
 Close the game before rebuilding, or the DLL in the Mods folder is
 locked and the deploy copy fails.

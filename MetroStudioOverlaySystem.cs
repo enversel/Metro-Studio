@@ -15,15 +15,19 @@ namespace MetroStudio
     /// solid white surface), plus the cursor ghost for the next one
     /// (green when it can be placed, red when the limit is reached).
     ///
-    /// Footprint size is a placeholder until the vanilla station
-    /// prefab is identified and measured; only the outline is drawn,
-    /// no entities exist yet.
+    /// Footprint sizes come from the first prefab survey
+    /// (2026-12-15): underground SubwayStation03 measures
+    /// 151.6 x 31.6 m and surface SubwayStation02 measures
+    /// 167.6 x 47.6 m (geometry x/z).  Only outlines are drawn;
+    /// no station entities exist yet.
     /// </summary>
     public sealed partial class MetroStudioOverlaySystem : GameSystemBase
     {
-        // Placeholder vanilla-platform footprint, metres (length x width).
-        internal const float PlatformLength = 120f;
-        internal const float PlatformWidth = 24f;
+        // Vanilla station footprints, metres (length x width).
+        internal const float UndergroundPlatformLength = 151.6f;
+        internal const float UndergroundPlatformWidth = 31.6f;
+        internal const float SurfacePlatformLength = 167.6f;
+        internal const float SurfacePlatformWidth = 47.6f;
 
         private static readonly Color Underground = new Color(0.35f, 0.65f, 1f, 0.95f);
         private static readonly Color Surface = new Color(1f, 1f, 1f, 0.95f);
@@ -64,7 +68,13 @@ namespace MetroStudio
                         new float3((float)p.X, (float)p.GroundY + 0.5f, (float)p.Z),
                         (float)p.AngleDeg,
                         p.Surface ? Surface : Underground,
-                        dashed: !p.Surface);
+                        dashed: !p.Surface,
+                        length: p.Surface
+                            ? SurfacePlatformLength
+                            : UndergroundPlatformLength,
+                        width: p.Surface
+                            ? SurfacePlatformWidth
+                            : UndergroundPlatformWidth);
                     if (!p.Surface)
                         DrawCuboid(buffer, w,
                             new float3((float)p.X, (float)p.GroundY, (float)p.Z),
@@ -79,7 +89,13 @@ namespace MetroStudio
                         new float3(BuilderState.CursorX, BuilderState.CursorY + 0.5f, BuilderState.CursorZ),
                         (float)BuilderState.AngleDeg,
                         canAdd ? GhostOk : GhostFull,
-                        dashed: false);
+                        dashed: false,
+                        length: BuilderState.SurfaceMode
+                            ? SurfacePlatformLength
+                            : UndergroundPlatformLength,
+                        width: BuilderState.SurfaceMode
+                            ? SurfacePlatformWidth
+                            : UndergroundPlatformWidth);
                     if (!BuilderState.SurfaceMode)
                         DrawCuboid(buffer, w,
                             new float3(BuilderState.CursorX, BuilderState.CursorY, BuilderState.CursorZ),
@@ -97,14 +113,15 @@ namespace MetroStudio
 
         private static void DrawFootprint(
             OverlayRenderSystem.Buffer buffer, float w,
-            float3 centre, float angleDeg, Color color, bool dashed)
+            float3 centre, float angleDeg, Color color, bool dashed,
+            float length, float width)
         {
             float rad = math.radians(angleDeg);
             // Heading 0 = +X (east); length runs along the heading.
             var along = new float3(math.cos(rad), 0f, -math.sin(rad));
             var across = new float3(math.sin(rad), 0f, math.cos(rad));
-            float hl = PlatformLength * 0.5f;
-            float hw = PlatformWidth * 0.5f;
+            float hl = length * 0.5f;
+            float hw = width * 0.5f;
 
             float3 c0 = centre + along * hl + across * hw;
             float3 c1 = centre + along * hl - across * hw;
@@ -137,8 +154,8 @@ namespace MetroStudio
             float rad = math.radians(angleDeg);
             var along = new float3(math.cos(rad), 0f, -math.sin(rad));
             var across = new float3(math.sin(rad), 0f, math.cos(rad));
-            float hl = PlatformLength * 0.5f;
-            float hw = PlatformWidth * 0.5f;
+            float hl = UndergroundPlatformLength * 0.5f;
+            float hw = UndergroundPlatformWidth * 0.5f;
             var top = new float3(groundCentre.x, groundCentre.y + depth, groundCentre.z);
             var bottom = top - new float3(0f, PlatformHeight, 0f);
 
