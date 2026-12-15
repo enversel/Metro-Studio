@@ -44,5 +44,10 @@
   "settings.ShaftClearance.label": "Transfer shaft clearance (m)",
   "settings.ShaftClearance.desc": "Minimum distance between the transfer shaft and any track.",
   "settings.CostMultiplierPercent.label": "Construction cost (%)",
-  "settings.CostMultiplierPercent.desc": "Multiplier for station construction cost. 100 is the design cost."
+  "settings.CostMultiplierPercent.desc": "Multiplier for station construction cost. 100 is the design cost.",
+  "settings.group.Keys": "Key bindings",
+  "settings.RotateLeftKey.label": "Rotate platform left",
+  "settings.RotateLeftKey.desc": "Rotates the platform counter-clockwise while placing. Hold to keep rotating.",
+  "settings.RotateRightKey.label": "Rotate platform right",
+  "settings.RotateRightKey.desc": "Rotates the platform clockwise while placing. Hold to keep rotating."
 }

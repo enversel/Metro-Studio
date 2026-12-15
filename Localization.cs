@@ -122,6 +122,8 @@ namespace MetroStudio
                         S("settings.group.Station") },
                     { "Options.GROUP[" + page + "." + Setting.GroupCost + "]",
                         S("settings.group.Cost") },
+                    { "Options.GROUP[" + page + "." + Setting.GroupKeys + "]",
+                        S("settings.group.Keys") },
                 };
 
                 foreach (var property in new[]
@@ -133,6 +135,8 @@ namespace MetroStudio
                     nameof(Setting.MaxExits),
                     nameof(Setting.ShaftClearance),
                     nameof(Setting.CostMultiplierPercent),
+                    nameof(Setting.RotateLeftKey),
+                    nameof(Setting.RotateRightKey),
                 })
                 {
                     var path = page + "." + nameof(Setting) + "." + property;

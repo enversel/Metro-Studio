@@ -1,4 +1,5 @@
 using Colossal.IO.AssetDatabase;
+using Game.Input;
 using Game.Modding;
 using Game.Settings;
 
@@ -12,13 +13,18 @@ namespace MetroStudio
     /// afterwards.
     /// </summary>
     [FileLocation("ModsSettings/MetroStudio/settings")]
-    [SettingsUIGroupOrder(GroupStation, GroupCost)]
-    [SettingsUIShowGroupName(GroupStation, GroupCost)]
+    [SettingsUIGroupOrder(GroupStation, GroupKeys, GroupCost)]
+    [SettingsUIShowGroupName(GroupStation, GroupKeys, GroupCost)]
+    [SettingsUIKeyboardAction(ActionRotateLeft, ActionType.Button, usages: new[] { "MetroStudio" })]
+    [SettingsUIKeyboardAction(ActionRotateRight, ActionType.Button, usages: new[] { "MetroStudio" })]
     public class Setting : ModSetting
     {
         public const string TabGeneral = "General";
         public const string GroupStation = "Station";
         public const string GroupCost = "Cost";
+        public const string GroupKeys = "Keys";
+        public const string ActionRotateLeft = "MetroStudio.RotateLeft";
+        public const string ActionRotateRight = "MetroStudio.RotateRight";
 
         public Setting(IMod mod) : base(mod)
         {
@@ -57,6 +63,16 @@ namespace MetroStudio
         [SettingsUISection(TabGeneral, GroupStation)]
         [SettingsUISlider(min = 0, max = 20, step = 1, scalarMultiplier = 1)]
         public int ShaftClearance { get; set; } = 8;
+
+        /// <summary>Rotate platform counter-clockwise while placing (hold to repeat).</summary>
+        [SettingsUIKeyboardBinding(BindingKeyboard.Q, ActionRotateLeft)]
+        [SettingsUISection(TabGeneral, GroupKeys)]
+        public ProxyBinding RotateLeftKey { get; set; }
+
+        /// <summary>Rotate platform clockwise while placing (hold to repeat).</summary>
+        [SettingsUIKeyboardBinding(BindingKeyboard.E, ActionRotateRight)]
+        [SettingsUISection(TabGeneral, GroupKeys)]
+        public ProxyBinding RotateRightKey { get; set; }
 
         /// <summary>Construction cost multiplier, percent (100 = design cost).</summary>
         [SettingsUISection(TabGeneral, GroupCost)]

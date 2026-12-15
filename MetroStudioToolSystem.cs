@@ -36,6 +36,22 @@ namespace MetroStudio
 
         private ToolBaseSystem _previousTool;
         private int _errorCount;
+        private ProxyAction _rotateLeftAction;
+        private ProxyAction _rotateRightAction;
+        private double _nextLeftRepeat;
+        private double _nextRightRepeat;
+        private const double RepeatIntervalSeconds = 0.5;
+
+        private ProxyAction RotateAction(bool left)
+        {
+            var cached = left ? _rotateLeftAction : _rotateRightAction;
+            if (cached != null) return cached;
+            cached = Mod.Settings?.GetAction(
+                left ? Setting.ActionRotateLeft : Setting.ActionRotateRight);
+            if (cached != null) cached.shouldBeEnabled = true;
+            if (left) _rotateLeftAction = cached; else _rotateRightAction = cached;
+            return cached;
+        }
 
         public bool IsActive => m_ToolSystem != null && m_ToolSystem.activeTool == this;
 
@@ -149,13 +165,46 @@ namespace MetroStudio
                 return;
             }
 
-            var kb = Keyboard.current;
-            if (kb == null) return;
             double step = Mod.Settings?.RotationStep ?? 5;
-            if (kb.qKey.wasPressedThisFrame)
+            double now = UnityEngine.Time.realtimeSinceStartupAsDouble;
+            // First press rotates immediately; holding repeats every
+            // 0.5 s. Bindings are rebindable in the options page;
+            // raw Q/E is only a fallback if the action is missing.
+            if (RotateHeld(true, ref _nextLeftRepeat, now))
                 BuilderState.AngleDeg = PlatformPlan.Rotate(BuilderState.AngleDeg, -1, step);
-            if (kb.eKey.wasPressedThisFrame)
+            if (RotateHeld(false, ref _nextRightRepeat, now))
                 BuilderState.AngleDeg = PlatformPlan.Rotate(BuilderState.AngleDeg, +1, step);
+        }
+
+        private bool RotateHeld(bool left, ref double nextRepeat, double now)
+        {
+            var action = RotateAction(left);
+            bool pressed, held;
+            if (action != null)
+            {
+                pressed = SafePressed(action);
+                held = SafeIsPressed(action);
+            }
+            else
+            {
+                var kb = Keyboard.current;
+                if (kb == null) return false;
+                var key = left ? kb.qKey : kb.eKey;
+                pressed = key.wasPressedThisFrame;
+                held = key.isPressed;
+            }
+            if (pressed)
+            {
+                nextRepeat = now + RepeatIntervalSeconds;
+                return true;
+            }
+            if (held && now >= nextRepeat)
+            {
+                nextRepeat = now + RepeatIntervalSeconds;
+                return true;
+            }
+            if (!held) nextRepeat = 0;
+            return false;
         }
 
         private void HandleMouse()
@@ -215,6 +264,12 @@ namespace MetroStudio
         private static bool SafePressed(IProxyAction action)
         {
             try { return action != null && action.WasPressedThisFrame(); }
+            catch (Exception) { return false; }
+        }
+
+        private static bool SafeIsPressed(IProxyAction action)
+        {
+            try { return action != null && action.IsPressed(); }
             catch (Exception) { return false; }
         }
 

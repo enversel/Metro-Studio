@@ -33,6 +33,7 @@ namespace MetroStudio
             _setting = new Setting(this);
             Settings = _setting;
             _setting.RegisterInOptionsUI();
+            _setting.RegisterKeyBindings();
             AssetDatabase.global.LoadSettings(
                 nameof(MetroStudio), _setting, new Setting(this));
 
