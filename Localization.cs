@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Colossal;
 using Colossal.Localization;
 using Game.SceneFlow;
 using Newtonsoft.Json;

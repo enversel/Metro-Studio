@@ -47,6 +47,12 @@
 		<Reference Include="Unity.Entities">
 			<Private>false</Private>
 		</Reference>
+		<Reference Include="Colossal.Core">
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="Unity.Collections">
+			<Private>false</Private>
+		</Reference>
 	</ItemGroup>
 
 	<ItemGroup>
