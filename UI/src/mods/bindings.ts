@@ -1,0 +1,23 @@
+import { bindValue, trigger } from "cs2/api";
+
+/**
+ * Every value the overlay reads from C# and every action it can
+ * trigger. Names must match MetroStudioUISystem.cs exactly; a typo
+ * fails silently in game.
+ */
+const MOD = "MetroStudio";
+
+export const panelOpen$ = bindValue<boolean>(MOD, "PanelOpen", false);
+export const phase$ = bindValue<number>(MOD, "Phase", 1);
+export const surfaceMode$ = bindValue<boolean>(MOD, "SurfaceMode", false);
+export const platformCount$ = bindValue<number>(MOD, "PlatformCount", 0);
+export const exitCount$ = bindValue<number>(MOD, "ExitCount", 0);
+export const canAdvance$ = bindValue<boolean>(MOD, "CanAdvance", false);
+
+export const togglePanel = () => trigger(MOD, "TogglePanel");
+export const setPanelOpen = (open: boolean) =>
+  trigger(MOD, "SetPanelOpen", open);
+export const setSurfaceMode = (surface: boolean) =>
+  trigger(MOD, "SetSurfaceMode", surface);
+export const nextPhase = () => trigger(MOD, "NextPhase");
+export const previousPhase = () => trigger(MOD, "PreviousPhase");

@@ -12,7 +12,8 @@ independent game entities on confirm.
 
 ## Status
 
-Design finalized, implementation not started yet.
+Design finalized. Skeleton, toolbar button, overlay UI, and options
+page implemented; placement logic is next.
 See [docs/DESIGN.md](docs/DESIGN.md) for the requirements and plan, and
 [docs/REFERENCE_ANALYSIS.md](docs/REFERENCE_ANALYSIS.md) for the structural
 analysis of Parking Lot Tool and Placemaker that informed it.
@@ -37,14 +38,22 @@ Prerequisite: install the official modding toolchain once, in game:
 git clone https://github.com/enversel/Metro-Studio.git
 cd Metro-Studio
 dotnet build
+cd UI
+npm install
+npm run build
 ```
 
 The build deploys automatically into the game's local Mods folder
 (`%CSII_LOCALMODSPATH%\MetroStudio`, i.e.
 `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II\Mods\MetroStudio`).
 Start the game and the mod loads — no Paradox Mods upload needed for
-testing. Check the log for `Metro Studio loaded (skeleton build).`
+testing. The UI build (`npm run build` in `UI/`) bundles the overlay into the
+same Mods folder; it needs `CSII_USERDATAPATH`, so run it from a
+terminal opened after the toolchain install. Check the log for
+`Metro Studio loaded.`
 
-After pulling new commits, repeat `git pull` + `dotnet build`.
+After pulling new commits, repeat `git pull`, `dotnet build`, and
+`npm run build` in `UI/` (run `npm install` again only when
+`UI/package.json` changed).
 Close the game before rebuilding, or the DLL in the Mods folder is
 locked and the deploy copy fails.

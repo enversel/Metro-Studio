@@ -212,3 +212,13 @@ https://mods.paradoxplaza.com/mods/166123/Windows)는 지상 육교 한정이지
 - Placemaker: en-US 전체 + 일부 모듈만 번역.
   parking 모듈은 de/es/fr/ja/pt-BR/zh-HANS, roads 모듈은 42개 로케일 부분 번역.
 - Metro Studio 목표: Parking Lot Tool 수준인 **10개 언어** 대응.
+
+## 모드 옵션 (2026-12-15)
+
+Placemaker처럼 옵션 화면을 만든다. 조정 가능 항목 후보:
+- 출구 설치 가능 최대 거리 (기본 200m)
+- 플랫폼 깊이 시작값/간격 (기본 -20m / 10m)
+- Q/E 회전 각도 (기본 5도)
+- 최대 출구 수 (기본 12)
+- 샤프트 선로 회피 clearance
+- 건설 비용 배율

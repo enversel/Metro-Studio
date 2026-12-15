@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Colossal.Localization;
+using Game.SceneFlow;
+using Newtonsoft.Json;
+
+namespace MetroStudio
+{
+    /// <summary>
+    /// Loads Lang/*.json next to the DLL and registers the texts with
+    /// the game under the "MetroStudio." prefix, so the UI can read
+    /// them through cs2/l10n as "MetroStudio.&lt;key&gt;".
+    ///
+    /// The options page labels are generated here too: the game looks
+    /// them up as Options.OPTION[&lt;pageId&gt;.Setting.&lt;Property&gt;]
+    /// (and SECTION/TAB/GROUP variants), where pageId comes from the
+    /// ModSetting instance. Our Lang files only carry the readable
+    /// "settings.*" keys; this class maps them onto the game's keys
+    /// for every supported locale, falling back to en-US.
+    /// </summary>
+    internal static class Localization
+    {
+        internal const string Prefix = "MetroStudio.";
+        private const string Fallback = "en-US";
+
+        private static readonly Dictionary<string, Dictionary<string, string>> Texts =
+            new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+
+        internal static void Load(string dllPath)
+        {
+            Texts.Clear();
+            var folder = string.IsNullOrEmpty(dllPath)
+                ? string.Empty
+                : Path.Combine(Path.GetDirectoryName(dllPath) ?? string.Empty, "Lang");
+            if (!Directory.Exists(folder))
+            {
+                Mod.log.Error("Metro Studio: Lang folder missing: " + folder);
+                return;
+            }
+
+            foreach (var file in Directory.GetFiles(folder, "*.json"))
+            {
+                var locale = Path.GetFileNameWithoutExtension(file);
+                try
+                {
+                    var texts = JsonConvert.DeserializeObject<Dictionary<string, string>>(
+                        File.ReadAllText(file));
+                    if (texts == null) continue;
+                    Texts[locale] = new Dictionary<string, string>(texts, StringComparer.Ordinal);
+                    Mod.log.Info("Metro Studio: language " + locale
+                        + " loaded (" + texts.Count + " texts).");
+                }
+                catch (Exception e)
+                {
+                    // A broken translation must not stop the mod.
+                    Mod.log.Error("Metro Studio: cannot read "
+                        + Path.GetFileName(file) + ": " + e.Message);
+                }
+            }
+        }
+
+        internal static void Register(Setting setting)
+        {
+            var manager = GameManager.instance?.localizationManager;
+            if (manager == null) return;
+
+            foreach (var pair in Texts)
+            {
+                var prefixed = new Dictionary<string, string>(pair.Value.Count);
+                foreach (var entry in pair.Value)
+                    prefixed[Prefix + entry.Key] = entry.Value;
+                manager.AddSource(pair.Key, new MemorySource(prefixed));
+            }
+
+            // Options labels under every game locale; the source itself
+            // picks the matching Lang file (or en-US) per locale.
+            var locales = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Fallback };
+            foreach (var locale in manager.GetSupportedLocales()) locales.Add(locale);
+            foreach (var locale in Texts.Keys) locales.Add(locale);
+            foreach (var locale in locales)
+                manager.AddSource(locale, new OptionsLabels(setting, locale));
+        }
+
+        private static string Text(string locale, string key)
+        {
+            if (Texts.TryGetValue(locale, out var texts)
+                && texts.TryGetValue(key, out var value))
+                return value;
+            if (Texts.TryGetValue(Fallback, out var fallback)
+                && fallback.TryGetValue(key, out value))
+                return value;
+            return key;
+        }
+
+        /// <summary>Maps "settings.*" Lang keys onto the game's Options.* keys.</summary>
+        private sealed class OptionsLabels : IDictionarySource
+        {
+            private readonly Setting _setting;
+            private readonly string _locale;
+
+            internal OptionsLabels(Setting setting, string locale)
+            {
+                _setting = setting;
+                _locale = locale;
+            }
+
+            private string S(string key) => Text(_locale, key);
+
+            public IEnumerable<KeyValuePair<string, string>> ReadEntries(
+                IList<IDictionaryEntryError> errors,
+                Dictionary<string, int> indexCounts)
+            {
+                var page = _setting.id;
+                var entries = new Dictionary<string, string>
+                {
+                    { "Options.SECTION[" + page + "]", S("settings.section") },
+                    { "Options.TAB[" + page + "." + Setting.TabGeneral + "]",
+                        S("settings.tab.General") },
+                    { "Options.GROUP[" + page + "." + Setting.GroupStation + "]",
+                        S("settings.group.Station") },
+                    { "Options.GROUP[" + page + "." + Setting.GroupCost + "]",
+                        S("settings.group.Cost") },
+                };
+
+                foreach (var property in new[]
+                {
+                    nameof(Setting.ExitMaxDistance),
+                    nameof(Setting.DepthStart),
+                    nameof(Setting.DepthStep),
+                    nameof(Setting.RotationStep),
+                    nameof(Setting.MaxExits),
+                    nameof(Setting.ShaftClearance),
+                    nameof(Setting.CostMultiplierPercent),
+                })
+                {
+                    var path = page + "." + nameof(Setting) + "." + property;
+                    entries["Options.OPTION[" + path + "]"] =
+                        S("settings." + property + ".label");
+                    entries["Options.OPTION_DESCRIPTION[" + path + "]"] =
+                        S("settings." + property + ".desc");
+                }
+
+                return entries;
+            }
+
+            public void Unload()
+            {
+            }
+        }
+    }
+}
