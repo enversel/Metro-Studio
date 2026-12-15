@@ -17,17 +17,17 @@ namespace MetroStudio
     /// solid white surface), plus the cursor ghost for the next one
     /// (green when it can be placed, red when the limit is reached).
     ///
-    /// Footprint sizes come from the first prefab survey
-    /// (2026-12-15): underground SubwayStation03 measures
-    /// 151.6 x 31.6 m and surface SubwayStation02 measures
-    /// 167.6 x 47.6 m (geometry x/z).  Only outlines are drawn;
-    /// no station entities exist yet.
+    /// Footprint sizes from the prefab survey (2026-12-15,
+    /// re-read): the underground station SubwayStation01 carries
+    /// a 200 m double track at y=-20 (footprint 200 x 24 m with
+    /// platform margins); surface SubwayStation02 measures
+    /// 167.6 x 47.6 m. Only outlines are drawn in phase 1.
     /// </summary>
     public sealed partial class MetroStudioOverlaySystem : GameSystemBase
     {
         // Vanilla station footprints, metres (length x width).
-        internal const float UndergroundPlatformLength = 151.6f;
-        internal const float UndergroundPlatformWidth = 31.6f;
+        internal const float UndergroundPlatformLength = 200f;
+        internal const float UndergroundPlatformWidth = 24f;
         internal const float SurfacePlatformLength = 167.6f;
         internal const float SurfacePlatformWidth = 47.6f;
 
@@ -210,7 +210,7 @@ namespace MetroStudio
                 bottomY = math.min(bottomY, y - 4f);
             }
 
-            if (station.HasShaft && platforms.Count >= 2)
+            if (station.HasShaft && BuilderState.Plan.UndergroundCount >= 2)
             {
                 var shaftTop = new float3((float)station.Shaft.X, topY, (float)station.Shaft.Z);
                 var shaftBottom = new float3((float)station.Shaft.X, bottomY, (float)station.Shaft.Z);
@@ -219,7 +219,8 @@ namespace MetroStudio
                     new float3(shaftTop.x, topY - 2f, shaftTop.z), w * 5f);
                 foreach (var p in platforms)
                 {
-                    float y = (float)(p.GroundY + p.Depth) - 3.95f;
+                    if (p.Surface) continue;
+                    float y = (float)(p.GroundY + p.Depth) + 1f;
                     buffer.DrawLine(lineColor, new Line3.Segment(
                         new float3((float)p.X, y, (float)p.Z),
                         new float3((float)station.Shaft.X, y, (float)station.Shaft.Z)),
@@ -234,7 +235,7 @@ namespace MetroStudio
                 var p = platforms[idx];
                 var from = new float3((float)e.X, (float)e.GroundY - 6.3f, (float)e.Z);
                 var to = new float3((float)p.X,
-                    (float)(p.GroundY + p.Depth) - 3.95f, (float)p.Z);
+                    (float)(p.GroundY + p.Depth) + 1f, (float)p.Z);
                 buffer.DrawDashedLine(lineColor,
                     new Line3.Segment(from, to), w * 1.2f, w * 4f, w * 3f);
                 // Surface marker so the exit mouth reads from above.

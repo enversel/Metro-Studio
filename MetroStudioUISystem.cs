@@ -88,6 +88,12 @@ namespace MetroStudio
             // calls from the tool.
             if (_panelOpen.value != BuilderState.PanelOpen)
                 _panelOpen.Update(BuilderState.PanelOpen);
+            // The tool can reset the session after a build; mirror
+            // phase/mode back into the bindings.
+            if (_phase.value != BuilderState.Phase)
+                _phase.Update(BuilderState.Phase);
+            if (_surfaceMode.value != BuilderState.SurfaceMode)
+                _surfaceMode.Update(BuilderState.SurfaceMode);
             SyncCounts();
         }
 

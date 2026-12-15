@@ -26,8 +26,8 @@ namespace MetroStudio.Core
     public sealed class StationPlan
     {
         // Vanilla footprints (prefab survey 2026-12-15), metres.
-        public const double UndergroundLength = 151.6;
-        public const double UndergroundWidth = 31.6;
+        public const double UndergroundLength = 200.0;
+        public const double UndergroundWidth = 24.0;
         public const double SurfaceLength = 167.6;
         public const double SurfaceWidth = 47.6;
 
@@ -52,18 +52,22 @@ namespace MetroStudio.Core
             if (platforms.Count == 0 || exits.Count == 0)
                 result.Issues.Add(new PlanIssue("minimum"));
 
-            // Shaft: geometric median of platform centres, pushed off
-            // every platform's track centreline (length axis).
-            if (platforms.Count > 0)
+            // Shaft: geometric median of underground platform
+            // centres (surface platforms are not transfer-connected),
+            // pushed off every track centreline (length axis).
+            var underground = new List<PlatformRecord>();
+            foreach (var p in platforms)
+                if (!p.Surface) underground.Add(p);
+            if (underground.Count > 0)
             {
                 var centres = new List<Vec2>();
                 var tracks = new List<TrackSegment>();
-                foreach (var p in platforms)
+                foreach (var p in underground)
                 {
                     centres.Add(p.Centre);
                     double rad = p.AngleDeg * Math.PI / 180.0;
                     var along = new Vec2(Math.Cos(rad), -Math.Sin(rad));
-                    double half = (p.Surface ? SurfaceLength : UndergroundLength) * 0.5;
+                    double half = UndergroundLength * 0.5;
                     tracks.Add(new TrackSegment(
                         p.Centre - along * half, p.Centre + along * half));
                 }

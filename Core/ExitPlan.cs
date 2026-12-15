@@ -110,8 +110,11 @@ namespace MetroStudio.Core
             double best = double.PositiveInfinity;
             foreach (var p in plan.Platforms)
             {
-                double length = p.Surface ? surfaceLength : undergroundLength;
-                double width = p.Surface ? surfaceWidth : undergroundWidth;
+                // Exits serve underground platforms only; a surface
+                // platform has its own street-level access.
+                if (p.Surface) continue;
+                double length = undergroundLength;
+                double width = undergroundWidth;
                 double d = FootprintDistance(x, z, p.X, p.Z, p.AngleDeg,
                     length, width);
                 if (d < best)

@@ -23,11 +23,15 @@ namespace MetroStudio
     /// applyMode = Apply for one frame -> count survivors, write the
     /// receipt entity, report.
     ///
-    /// Prefabs (survey 2026-12-15): underground platform
-    /// SubwayStation03 (track + invisible pedestrian paths inside),
-    /// surface platform SubwayStation02, exit SubwayStation01 for now
-    /// (its internal track/stop markers ride along; the pruned clone
-    /// is the next step), connections Invisible Pedestrian Path.
+    /// Prefabs (survey re-read 2026-12-15): SubwayStation01 is the
+    /// vanilla UNDERGROUND station -- entrance building at its
+    /// origin, double track + island stops built in at y=-20,
+    /// pedestrian slope to y=-6.3. SubwayStation03 is a small
+    /// SURFACE station (track at y=0); using it underground dug a
+    /// terrain pit. Surface platform SubwayStation02. Exits reuse
+    /// SubwayStation01's entrance for now (its track/stops ride
+    /// along; the pruned clone is the next step), connections
+    /// Invisible Pedestrian Path.
     /// Anarchy is a hard dependency, so overlap errors are logged but
     /// do not block Apply in this first version.
     /// </summary>
@@ -45,9 +49,12 @@ namespace MetroStudio
         private bool _tempQueryReady;
 
         private const float PedPieceLength = 40f;
-        // Walking level inside SubwayStation03 relative to its origin:
-        // pedestrian sub-nets sit at y -3.95..0.85, track at y 0.
-        private const float PlatformWalkOffset = -3.95f;
+        // Platform walking level relative to track depth:
+        // SubwayStation01 pedestrian spawn points sit at y=-19 with
+        // the track at y=-20, i.e. 1 m above track level.
+        private const float PlatformWalkOffset = 1f;
+        // Built-in track depth of SubwayStation01 below its origin.
+        private const float UndergroundTrackDepth = -20f;
         // Bottom of SubwayStation01's internal pedestrian slope.
         private const float ExitWalkOffset = -6.3f;
 
@@ -107,12 +114,21 @@ namespace MetroStudio
             int objects = 0, nets = 0;
             foreach (var p in BuilderState.Plan.Platforms)
             {
-                string name = p.Surface ? "SubwayStation02" : "SubwayStation03";
+                string name = p.Surface ? "SubwayStation02" : "SubwayStation01";
                 var prefab = FindPrefab(name);
                 if (prefab == Entity.Null) continue;
+                // Underground: shift the origin so the built-in
+                // -20 m track lands on the planned depth. At -20 m
+                // the origin sits at ground level exactly as vanilla
+                // placement does, so only the small entrance lot
+                // terraforms; deeper levels sink the entrance mesh
+                // below ground (pruned clone will fix that).
+                double originOffset = p.Surface
+                    ? 0 : p.Depth - UndergroundTrackDepth;
                 var pos = new float3((float)p.X,
-                    (float)(p.GroundY + p.Depth), (float)p.Z);
-                EmitObject(prefab, pos, (float)p.AngleDeg, (float)p.Depth);
+                    (float)(p.GroundY + originOffset), (float)p.Z);
+                EmitObject(prefab, pos, (float)p.AngleDeg,
+                    (float)originOffset);
                 objects++;
             }
             foreach (var e in BuilderState.Exits.Exits)
@@ -163,10 +179,11 @@ namespace MetroStudio
                 count += EmitPath(path, from, to);
             }
 
-            if (platforms.Count >= 2 && station.HasShaft)
+            if (BuilderState.Plan.UndergroundCount >= 2 && station.HasShaft)
             {
                 foreach (var p in platforms)
                 {
+                    if (p.Surface) continue;
                     var shaftPoint = new float3((float)station.Shaft.X,
                         (float)(p.GroundY + p.Depth) + PlatformWalkOffset,
                         (float)station.Shaft.Z);
@@ -338,6 +355,21 @@ namespace MetroStudio
             BuilderState.Building = false;
             BuilderState.BuildDone = members > 0;
             BuilderState.BuildStatus = members > 0 ? "done" : "failed";
+            if (members > 0)
+            {
+                // Auto-reset: the built station is in the world, so
+                // clear the plan and return to phase 1 for the next
+                // station. BuildStatus stays "done" until the next
+                // plan edit so the user sees the confirmation.
+                BuilderState.Plan.Clear();
+                BuilderState.Exits.Clear();
+                BuilderState.InvalidateStation();
+                BuilderState.Phase = MetroStudioUISystem.PhasePlatform;
+                BuilderState.SurfaceMode = false;
+                BuilderState.AngleDeg = 0;
+                BuilderState.GhostExitDistance = -1;
+                BuilderState.BuildDone = false;
+            }
             Mod.log.Info($"Metro Studio: build finished, group {_groupId}, "
                 + $"{members} members survived Apply.");
         }
