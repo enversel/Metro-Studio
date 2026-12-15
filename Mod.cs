@@ -41,6 +41,8 @@ namespace MetroStudio
             updateSystem.UpdateAt<MetroStudioToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<MetroStudioUISystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<MetroStudioOverlaySystem>(SystemUpdatePhase.Rendering);
+            // One-shot vanilla station prefab survey (diagnostic).
+            updateSystem.UpdateAt<PrefabSurveySystem>(SystemUpdatePhase.UIUpdate);
 
             log.Info("Metro Studio loaded.");
         }
