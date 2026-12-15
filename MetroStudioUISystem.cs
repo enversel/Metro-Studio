@@ -45,6 +45,8 @@ namespace MetroStudio
         private ValueBinding<string> _validationCode;
         private ValueBinding<int> _validationNumber;
         private ValueBinding<string> _buildStatus;
+        private ValueBinding<string> _walkDiag;
+        private ValueBinding<string> _builtWalkDiag;
 
         [Preserve]
         protected override void OnCreate()
@@ -70,6 +72,8 @@ namespace MetroStudio
             AddBinding(_validationCode = new ValueBinding<string>(Group, "ValidationCode", "minimum"));
             AddBinding(_validationNumber = new ValueBinding<int>(Group, "ValidationNumber", 0));
             AddBinding(_buildStatus = new ValueBinding<string>(Group, "BuildStatus", ""));
+            AddBinding(_walkDiag = new ValueBinding<string>(Group, "WalkDiag", ""));
+            AddBinding(_builtWalkDiag = new ValueBinding<string>(Group, "BuiltWalkDiag", ""));
 
             AddBinding(new TriggerBinding(Group, "TogglePanel", TogglePanel));
             AddBinding(new TriggerBinding<bool>(Group, "SetPanelOpen", SetPanelOpen));
@@ -195,6 +199,7 @@ namespace MetroStudio
             if (BuilderState.Building) return;
             BuilderState.Plan.Clear();
             BuilderState.Exits.Clear();
+            BuilderState.ClearBuilt();
             BuilderState.InvalidateStation();
             BuilderState.BuildDone = false;
             BuilderState.BuildStatus = "";
@@ -247,6 +252,11 @@ namespace MetroStudio
                 _validationNumber.Update(number);
             if (_buildStatus.value != BuilderState.BuildStatus)
                 _buildStatus.Update(BuilderState.BuildStatus);
+            string walkDiag = Core.WalkDiagnostics.Compute(
+                BuilderState.Plan, BuilderState.Exits, station).Encode();
+            if (_walkDiag.value != walkDiag) _walkDiag.Update(walkDiag);
+            if (_builtWalkDiag.value != BuilderState.BuiltDiagText)
+                _builtWalkDiag.Update(BuilderState.BuiltDiagText);
 
             bool can = _phase.value switch
             {

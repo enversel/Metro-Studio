@@ -446,6 +446,7 @@ namespace MetroStudio
                         + "survived Apply; exits are not connected.");
             }
 
+            if (members > 0) SnapshotBuiltStation();
             WriteReceipt(members);
             BuilderState.Building = false;
             BuilderState.BuildDone = members > 0;
@@ -467,6 +468,65 @@ namespace MetroStudio
             }
             Mod.log.Info($"Metro Studio: build finished, group {_groupId}, "
                 + $"{members} members survived Apply.");
+        }
+
+        /// <summary>
+        /// Remember access points before the plan is cleared, so
+        /// WalkDiagnosticSystem can verify exit -> platform walking
+        /// on the live network after the build.
+        /// </summary>
+        private void SnapshotBuiltStation()
+        {
+            var station = BuilderState.Station;
+            var platforms = BuilderState.Plan.Platforms;
+            BuilderState.ClearBuilt();
+            BuilderState.BuiltGroupId = _groupId;
+            foreach (var p in platforms)
+            {
+                if (p.Surface) continue;
+                var walk = PlatformWalkPoint(p);
+                BuilderState.BuiltPlatforms.Add(new BuilderState.BuiltAccess
+                {
+                    Number = p.UndergroundIndex,
+                    X = walk.x, Y = walk.y, Z = walk.z,
+                    CentreX = (float)p.X,
+                    CentreY = (float)(p.GroundY + p.Depth),
+                    CentreZ = (float)p.Z,
+                });
+            }
+            foreach (var e in BuilderState.Exits.Exits)
+            {
+                var from = LocalToWorld(e.X, e.Z, e.AngleDeg,
+                    -9.2f, (float)e.GroundY + ExitWalkOffset, 0f);
+                int target = 0;
+                if (station.ExitPlatform.TryGetValue(e.Number, out int idx)
+                    && idx >= 0 && idx < platforms.Count)
+                    target = platforms[idx].UndergroundIndex;
+                BuilderState.BuiltExits.Add(new BuilderState.BuiltAccess
+                {
+                    Number = e.Number,
+                    TargetPlatform = target,
+                    X = from.x, Y = from.y, Z = from.z,
+                    CentreX = (float)e.X, CentreY = (float)e.GroundY,
+                    CentreZ = (float)e.Z,
+                });
+            }
+            BuilderState.BuiltHasShaft = station.HasShaft
+                && BuilderState.Plan.UndergroundCount >= 2;
+            if (station.HasShaft)
+            {
+                BuilderState.BuiltShaftX = (float)station.Shaft.X;
+                BuilderState.BuiltShaftZ = (float)station.Shaft.Z;
+                float top = float.MinValue, bottom = float.MaxValue;
+                foreach (var p in platforms)
+                {
+                    top = math.max(top, (float)p.GroundY + 2f);
+                    bottom = math.min(bottom,
+                        (float)(p.GroundY + p.Depth) - 4f);
+                }
+                BuilderState.BuiltShaftTopY = top;
+                BuilderState.BuiltShaftBottomY = bottom;
+            }
         }
 
         private void WriteReceipt(int members)

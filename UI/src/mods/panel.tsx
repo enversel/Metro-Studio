@@ -26,6 +26,8 @@ import {
   validationNumber$,
   buildStatus$,
   confirmBuild,
+  walkDiag$,
+  builtWalkDiag$,
 } from "./bindings";
 import { useText } from "./text";
 import styles from "./panel.module.css";
@@ -45,6 +47,44 @@ const PHASE_KEYS = [
  * clicks on the overlay never reach the placement tool underneath
  * (docs/DESIGN.md overlay rule). Only the panel's own buttons act.
  */
+/**
+ * Pedestrian diagnosis lines from the encoded binding
+ * ("exit:platform=0/1,...;exit:..."): one line per exit listing
+ * which underground platforms citizens can walk to from it.
+ */
+const WalkDiagLines = ({ encoded }: { encoded: string }) => {
+  const t = useText();
+  if (!encoded) return null;
+  const rows = encoded.split(";").map((part) => {
+    const [exit, cells] = part.split(":");
+    const targets = (cells ?? "").split(",").filter(Boolean).map((cell) => {
+      const [platform, ok] = cell.split("=");
+      return { platform, ok: ok === "1" };
+    });
+    return { exit, targets };
+  });
+  const allOk = rows.every((r) => r.targets.every((x) => x.ok));
+  return (
+    <div className={styles.diag}>
+      <div className={allOk ? styles.diagOk : styles.diagBad}>
+        {allOk
+          ? t("diag.allConnected", "Walking: every exit reaches every platform.")
+          : t("diag.someBroken", "Walking: some exit/platform links are broken (red in 3D).")}
+      </div>
+      {rows.map((r) => (
+        <div key={r.exit} className={styles.diagRow}>
+          {`${t("exit.numbered", "Exit {0}", Number(r.exit))}: `}
+          {r.targets.map((x, i) => (
+            <span key={x.platform} className={x.ok ? styles.diagOk : styles.diagBad}>
+              {`${i > 0 ? " · " : ""}${t("platform.underground", "Underground platform {0}", Number(x.platform))} ${x.ok ? "✓" : "✗"}`}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+};
+
 export const MetroStudioPanel = () => {
   const t = useText();
   const open = useValue(panelOpen$);
@@ -66,6 +106,8 @@ export const MetroStudioPanel = () => {
   const validationCode = useValue(validationCode$);
   const validationNumber = useValue(validationNumber$);
   const buildStatus = useValue(buildStatus$);
+  const walkDiag = useValue(walkDiag$);
+  const builtWalkDiag = useValue(builtWalkDiag$);
 
   // Draggable window: position in px, kept in state so it survives
   // close/reopen. Default: upper right, clear of the toolbar.
@@ -252,6 +294,24 @@ export const MetroStudioPanel = () => {
                 ? t("overlay.buildFailed", "Build failed. Check the log.")
                 : t("overlay.confirmHint", "Confirm to build the station.")}
         </div>
+      )}
+
+      {phase >= 3 && (
+        <>
+          <div className={styles.diagTitle}>
+            {t("diag.title", "Pedestrian connection check")}
+          </div>
+          <WalkDiagLines encoded={walkDiag} />
+        </>
+      )}
+
+      {platforms === 0 && builtWalkDiag && (
+        <>
+          <div className={styles.diagTitle}>
+            {t("diag.builtTitle", "Built station: pedestrian check")}
+          </div>
+          <WalkDiagLines encoded={builtWalkDiag} />
+        </>
       )}
 
       <div className={styles.counts}>

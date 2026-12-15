@@ -62,5 +62,9 @@
   "overlay.building": "건설 중...",
   "overlay.buildDone": "역 건설 완료. 이제 시민들이 출구를 이용할 수 있어.",
   "overlay.buildFailed": "건설 실패. 로그(MetroStudio.Mod.log)를 확인해줘.",
-  "validation.ok": "유효"
+  "validation.ok": "유효",
+  "diag.title": "보행 연결 진단",
+  "diag.builtTitle": "건설된 역: 보행 진단",
+  "diag.allConnected": "보행: 모든 출구에서 모든 플랫폼까지 갈 수 있어.",
+  "diag.someBroken": "보행: 일부 출구/플랫폼 연결이 끊겼어 (3D에서 빨간색)."
 }

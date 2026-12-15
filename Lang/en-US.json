@@ -62,5 +62,9 @@
   "overlay.building": "Building...",
   "overlay.buildDone": "Station built. Citizens can now use the exits.",
   "overlay.buildFailed": "Build failed. Check the log (MetroStudio.Mod.log).",
-  "validation.ok": "Valid"
+  "validation.ok": "Valid",
+  "diag.title": "Pedestrian connection check",
+  "diag.builtTitle": "Built station: pedestrian check",
+  "diag.allConnected": "Walking: every exit reaches every platform.",
+  "diag.someBroken": "Walking: some exit/platform links are broken (red in 3D)."
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MetroStudio.Core;
 
 namespace MetroStudio
@@ -73,6 +74,48 @@ namespace MetroStudio
         public static bool Building;
         public static bool BuildDone;
         public static string BuildStatus = "";
+
+        // Post-build pedestrian diagnosis: snapshot of the last built
+        // station (the plan itself is cleared on build), filled by
+        // FinishBuild and re-checked against the live network by
+        // WalkDiagnosticSystem while the panel is open.
+        public sealed class BuiltAccess
+        {
+            public int Number;            // exit number / underground index
+            public int TargetPlatform;    // exits: underground index served
+            public float X, Y, Z;         // pedestrian access point
+            public float CentreX, CentreY, CentreZ;
+        }
+
+        public sealed class BuiltLinkDraw
+        {
+            public float FromX, FromY, FromZ, ToX, ToY, ToZ;
+            public bool Connected;
+        }
+
+        public static int BuiltGroupId;
+        public static readonly List<BuiltAccess> BuiltExits =
+            new List<BuiltAccess>();
+        public static readonly List<BuiltAccess> BuiltPlatforms =
+            new List<BuiltAccess>();
+        public static bool BuiltHasShaft;
+        public static float BuiltShaftX, BuiltShaftZ;
+        public static float BuiltShaftTopY, BuiltShaftBottomY;
+        /// <summary>Encoded reachability, same format as
+        /// WalkDiagnostics.Encode; empty until first check.</summary>
+        public static string BuiltDiagText = "";
+        public static readonly List<BuiltLinkDraw> BuiltLinks =
+            new List<BuiltLinkDraw>();
+
+        public static void ClearBuilt()
+        {
+            BuiltGroupId = 0;
+            BuiltExits.Clear();
+            BuiltPlatforms.Clear();
+            BuiltHasShaft = false;
+            BuiltDiagText = "";
+            BuiltLinks.Clear();
+        }
 
         /// <summary>Sync depth options into the plan (cheap, idempotent).</summary>
         public static void SyncSettings()

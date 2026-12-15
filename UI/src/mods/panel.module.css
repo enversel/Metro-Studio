@@ -123,6 +123,30 @@
   font-size: 12rem;
 }
 
+.diagTitle {
+  margin-bottom: 4rem;
+  font-weight: 700;
+  font-size: 13rem;
+}
+
+.diag {
+  margin-bottom: 12rem;
+  font-size: 12rem;
+  color: rgba(238, 243, 248, 0.75);
+}
+
+.diagRow {
+  margin-top: 2rem;
+}
+
+.diagOk {
+  color: #6fe08a;
+}
+
+.diagBad {
+  color: #ff7a6e;
+}
+
 .footer {
   display: flex;
   flex-direction: row;

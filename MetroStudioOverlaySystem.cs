@@ -134,6 +134,8 @@ namespace MetroStudio
                 DrawExits(buffer, w);
                 if (BuilderState.Phase >= MetroStudioUISystem.PhasePlan)
                     DrawPlan(buffer, w);
+                else if (BuilderState.Plan.TotalCount == 0)
+                    DrawBuiltDiagnostics(buffer, w);
                 DrawFilledCuboids();
             }
             catch (Exception e)
@@ -186,20 +188,22 @@ namespace MetroStudio
         }
 
         private static readonly Color ShaftColor = new Color(0.6f, 1f, 0.75f, 0.95f);
-        private static readonly Color PlanLine = new Color(0.6f, 1f, 0.75f, 0.7f);
-        private static readonly Color PlanBad = new Color(1f, 0.35f, 0.3f, 0.9f);
+        private static readonly Color PlanLine = new Color(0.35f, 1f, 0.45f, 0.85f);
+        private static readonly Color PlanBad = new Color(1f, 0.3f, 0.25f, 0.95f);
 
         /// <summary>
-        /// Phase 3/4 plan: transfer shaft (vertical line through all
-        /// levels), platform-to-shaft corridors at each platform's
-        /// walking level, and exit-to-platform links in 3D. Invalid
-        /// plans draw their links red.
+        /// Phase 3/4 plan + pedestrian diagnosis: transfer shaft
+        /// (vertical line through all levels), platform-to-shaft
+        /// corridors and exit-to-platform links in 3D, green when
+        /// the planned walk graph connects, red with a cross marker
+        /// at the midpoint when a link is broken.
         /// </summary>
         private static void DrawPlan(OverlayRenderSystem.Buffer buffer, float w)
         {
             var station = BuilderState.Station;
             var platforms = BuilderState.Plan.Platforms;
-            var lineColor = station.IsValid ? PlanLine : PlanBad;
+            var diag = Core.WalkDiagnostics.Compute(
+                BuilderState.Plan, BuilderState.Exits, station);
             if (platforms.Count == 0) return;
 
             float topY = float.MinValue, bottomY = float.MaxValue;
@@ -217,30 +221,98 @@ namespace MetroStudio
                 buffer.DrawLine(ShaftColor, new Line3.Segment(shaftTop, shaftBottom), w * 1.6f);
                 buffer.DrawCircle(ShaftColor,
                     new float3(shaftTop.x, topY - 2f, shaftTop.z), w * 5f);
-                foreach (var p in platforms)
+                for (int i = 0; i < platforms.Count; i++)
                 {
+                    var p = platforms[i];
                     if (p.Surface) continue;
                     float y = (float)(p.GroundY + p.Depth) + 1f;
-                    buffer.DrawLine(lineColor, new Line3.Segment(
-                        new float3((float)p.X, y, (float)p.Z),
-                        new float3((float)station.Shaft.X, y, (float)station.Shaft.Z)),
-                        w * 1.2f);
+                    var link = diag.ShaftLink(i);
+                    bool ok = link == null || link.Connected;
+                    var a = new float3((float)p.X, y, (float)p.Z);
+                    var b = new float3((float)station.Shaft.X, y, (float)station.Shaft.Z);
+                    buffer.DrawLine(ok ? PlanLine : PlanBad,
+                        new Line3.Segment(a, b), w * 1.2f);
+                    if (!ok) DrawBrokenMarker(buffer, w, (a + b) * 0.5f);
                 }
             }
 
             foreach (var e in BuilderState.Exits.Exits)
             {
-                if (!station.ExitPlatform.TryGetValue(e.Number, out int idx)
-                    || idx < 0 || idx >= platforms.Count) continue;
-                var p = platforms[idx];
+                var link = diag.ExitLink(e.Number);
+                bool ok = link != null && link.Connected;
+                var color = ok ? PlanLine : PlanBad;
                 var from = new float3((float)e.X, (float)e.GroundY - 6.3f, (float)e.Z);
+                // Surface marker so the exit mouth reads from above.
+                buffer.DrawLine(color, new Line3.Segment(
+                    new float3(from.x, (float)e.GroundY + 2f, from.z), from), w);
+                if (link == null || link.PlatformIndex < 0
+                    || link.PlatformIndex >= platforms.Count)
+                {
+                    DrawBrokenMarker(buffer, w, from);
+                    continue;
+                }
+                var p = platforms[link.PlatformIndex];
                 var to = new float3((float)p.X,
                     (float)(p.GroundY + p.Depth) + 1f, (float)p.Z);
-                buffer.DrawDashedLine(lineColor,
+                buffer.DrawDashedLine(color,
                     new Line3.Segment(from, to), w * 1.2f, w * 4f, w * 3f);
-                // Surface marker so the exit mouth reads from above.
-                buffer.DrawLine(lineColor, new Line3.Segment(
-                    new float3(from.x, (float)e.GroundY + 2f, from.z), from), w);
+                if (!ok) DrawBrokenMarker(buffer, w, (from + to) * 0.5f);
+            }
+        }
+
+        /// <summary>Red cross + ring marking a broken walk link.</summary>
+        private static void DrawBrokenMarker(
+            OverlayRenderSystem.Buffer buffer, float w, float3 centre)
+        {
+            float r = w * 6f;
+            buffer.DrawCircle(PlanBad, centre, r);
+            buffer.DrawLine(PlanBad, new Line3.Segment(
+                centre + new float3(-r, 0f, -r),
+                centre + new float3(r, 0f, r)), w * 1.4f);
+            buffer.DrawLine(PlanBad, new Line3.Segment(
+                centre + new float3(-r, 0f, r),
+                centre + new float3(r, 0f, -r)), w * 1.4f);
+        }
+
+        /// <summary>
+        /// Post-build diagnosis overlay (shown while no new plan is
+        /// being placed): the built station's walk links from the
+        /// live network check, green when reachable, red + cross
+        /// when broken, plus exit/platform access markers.
+        /// </summary>
+        private static void DrawBuiltDiagnostics(
+            OverlayRenderSystem.Buffer buffer, float w)
+        {
+            if (BuilderState.BuiltGroupId == 0) return;
+            if (BuilderState.BuiltHasShaft)
+            {
+                var top = new float3(BuilderState.BuiltShaftX,
+                    BuilderState.BuiltShaftTopY, BuilderState.BuiltShaftZ);
+                var bottom = new float3(BuilderState.BuiltShaftX,
+                    BuilderState.BuiltShaftBottomY, BuilderState.BuiltShaftZ);
+                buffer.DrawLine(ShaftColor, new Line3.Segment(top, bottom), w * 1.6f);
+            }
+            foreach (var link in BuilderState.BuiltLinks)
+            {
+                var a = new float3(link.FromX, link.FromY, link.FromZ);
+                var b = new float3(link.ToX, link.ToY, link.ToZ);
+                var color = link.Connected ? PlanLine : PlanBad;
+                buffer.DrawDashedLine(color, new Line3.Segment(a, b),
+                    w * 1.2f, w * 4f, w * 3f);
+                if (!link.Connected)
+                    DrawBrokenMarker(buffer, w, (a + b) * 0.5f);
+            }
+            foreach (var e in BuilderState.BuiltExits)
+            {
+                var mouth = new float3(e.CentreX, e.CentreY + 2f, e.CentreZ);
+                buffer.DrawCircle(ExitColor, mouth, w * 4f);
+                DrawNumber(buffer, w, mouth, 0f, e.Number, ExitColor);
+            }
+            foreach (var p in BuilderState.BuiltPlatforms)
+            {
+                var centre = new float3(p.CentreX, p.CentreY + 1f, p.CentreZ);
+                buffer.DrawCircle(Cuboid, centre, w * 4f);
+                DrawNumber(buffer, w, centre, 0f, p.Number, Cuboid);
             }
         }
 

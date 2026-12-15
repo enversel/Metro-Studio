@@ -36,3 +36,7 @@ export const validationCode$ = bindValue<string>(MOD, "ValidationCode", "minimum
 export const validationNumber$ = bindValue<number>(MOD, "ValidationNumber", 0);
 export const buildStatus$ = bindValue<string>(MOD, "BuildStatus", "");
 export const confirmBuild = () => trigger(MOD, "ConfirmBuild");
+// Pedestrian diagnosis, encoded "exit:platform=0/1,...;exit:..."
+// (exit and underground-platform numbers). Empty = nothing to show.
+export const walkDiag$ = bindValue<string>(MOD, "WalkDiag", "");
+export const builtWalkDiag$ = bindValue<string>(MOD, "BuiltWalkDiag", "");
