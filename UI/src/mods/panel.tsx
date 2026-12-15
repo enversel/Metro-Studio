@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useValue } from "cs2/api";
 import {
   canAdvance$,
@@ -44,6 +44,7 @@ export const MetroStudioPanel = () => {
   // close/reopen. Default: upper right, clear of the toolbar.
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const dragCleanup = useRef<(() => void) | null>(null);
   const panelW = 372 * (window.innerHeight / 1080);
   const cur = pos ?? { x: Math.max(8, window.innerWidth - panelW - 16), y: 64 };
 
@@ -52,22 +53,50 @@ export const MetroStudioPanel = () => {
     y: Math.min(Math.max(0, y), Math.max(0, window.innerHeight - 48)),
   });
 
+  // Dragging starts ONLY on the title bar (left button, not on the
+  // close button) and must end on mouseup. In cohtml the window-level
+  // mouseup can be swallowed by the game, which left the window glued
+  // to the cursor forever; so the move handler also ends the drag
+  // when no button is held anymore, and the panel itself ends it on
+  // mouseup/mouseleave/mousedown outside the title bar.
+  const endDrag = () => {
+    drag.current = null;
+    if (dragCleanup.current) {
+      dragCleanup.current();
+      dragCleanup.current = null;
+    }
+  };
+
   const startDrag = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
+    if (e.button !== 0) return;
+    endDrag();
     drag.current = { dx: e.clientX - cur.x, dy: e.clientY - cur.y };
     const move = (ev: MouseEvent) => {
-      if (drag.current)
-        setPos(clamp(ev.clientX - drag.current.dx, ev.clientY - drag.current.dy));
+      if (!drag.current) return;
+      if (ev.buttons !== undefined && (ev.buttons & 1) === 0) {
+        endDrag();
+        return;
+      }
+      setPos(clamp(ev.clientX - drag.current.dx, ev.clientY - drag.current.dy));
     };
-    const up = () => {
-      drag.current = null;
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", up);
-    };
+    const up = () => endDrag();
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
+    window.addEventListener("blur", up);
+    dragCleanup.current = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      window.removeEventListener("blur", up);
+    };
   };
+
+  // Never leave a drag running when the panel closes/unmounts.
+  useEffect(() => {
+    if (!open) endDrag();
+  }, [open ]);
+  useEffect(() => endDrag, []);
 
   if (!open) return null;
 
@@ -80,8 +109,9 @@ export const MetroStudioPanel = () => {
     <div
       className={styles.panel}
       style={{ left: `${cur.x}px`, top: `${cur.y}px` }}
-      onMouseDown={swallow}
-      onMouseUp={swallow}
+      onMouseDown={(e) => { endDrag(); swallow(e); }}
+      onMouseUp={(e) => { endDrag(); swallow(e); }}
+      onMouseLeave={endDrag}
       onClick={swallow}
       onContextMenu={swallow}
     >
@@ -91,7 +121,7 @@ export const MetroStudioPanel = () => {
         </div>
         <button
           className={styles.closeButton}
-          onMouseDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => { e.stopPropagation(); endDrag(); }}
           onClick={(e) => {
             e.stopPropagation();
             setPanelOpen(false);
@@ -126,6 +156,7 @@ export const MetroStudioPanel = () => {
                 ? `${styles.modeButton} ${styles.modeSelected}`
                 : styles.modeButton
             }
+            onMouseDown={(e) => { e.stopPropagation(); endDrag(); }}
             onClick={(e) => {
               e.stopPropagation();
               setSurfaceMode(true);
@@ -139,6 +170,7 @@ export const MetroStudioPanel = () => {
                 ? `${styles.modeButton} ${styles.modeSelected}`
                 : styles.modeButton
             }
+            onMouseDown={(e) => { e.stopPropagation(); endDrag(); }}
             onClick={(e) => {
               e.stopPropagation();
               setSurfaceMode(false);
@@ -170,6 +202,7 @@ export const MetroStudioPanel = () => {
               ? styles.navButton
               : `${styles.navButton} ${styles.disabled}`
           }
+          onMouseDown={(e) => { e.stopPropagation(); endDrag(); }}
           onClick={(e) => {
             e.stopPropagation();
             if (phase > 1) previousPhase();
@@ -183,6 +216,7 @@ export const MetroStudioPanel = () => {
               ? `${styles.navButton} ${styles.nextButton}`
               : `${styles.navButton} ${styles.nextButton} ${styles.disabled}`
           }
+          onMouseDown={(e) => { e.stopPropagation(); endDrag(); }}
           onClick={(e) => {
             e.stopPropagation();
             if (canAdvance && phase < 4) nextPhase();
