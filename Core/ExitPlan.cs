@@ -5,14 +5,15 @@ namespace MetroStudio.Core
 {
     /// <summary>
     /// One placed exit (phase 2 record). Temporary entrance footprint:
-    /// a Korean-style stair entrance, 16 x 8 m, until the real asset
+    /// a Korean-style stair entrance, 16 x 4 m (sidewalk width),
+    /// until the real asset
     /// replaces it (docs/ENTRANCE_RESEARCH.md). Pure record, no game
     /// types.
     /// </summary>
     public sealed class ExitRecord
     {
         public const double Length = 16.0;
-        public const double Width = 8.0;
+        public const double Width = 4.0;
 
         /// <summary>1-based exit number in placement order.</summary>
         public int Number { get; internal set; }

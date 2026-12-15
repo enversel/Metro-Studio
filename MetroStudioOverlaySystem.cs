@@ -143,7 +143,7 @@ namespace MetroStudio
 
 
         /// <summary>
-        /// Phase-2 exits: temporary entrance footprint (16 x 8 m
+        /// Phase-2 exits: temporary entrance footprint (16 x 4 m
         /// stair box outline) with its number drawn as ground-plane
         /// digit strokes, a dashed preview line to the nearest
         /// platform, and the cursor ghost (red when the exit limit
