@@ -12,10 +12,10 @@ Place underground platforms at different depths (plus an optional surface platfo
 
 Requires Anarchy: station parts and exits overlap roads and each other, which the game's placement checks would otherwise reject.
 
+Requires Modular Transport Station [Subway Freedom]: its depth-level platform assets (-20/-30/-40/-50 m) are used for the underground platforms.
+
 Licensed GPL-3.0. Source: https://github.com/enversel/Metro-Studio
 	</LongDescription>
-	<!-- TODO before publishing: convert assets/thumbnail.webp to
-	     Properties/Thumbnail.png (publisher expects PNG). -->
 	<Thumbnail Value="Properties/Thumbnail.png" />
 	<Tag Value="Code Mod" />
 	<ForumLink Value="" />
@@ -23,6 +23,10 @@ Licensed GPL-3.0. Source: https://github.com/enversel/Metro-Studio
 	<GameVersion Value="1.6.*" />
 	<ChangeLog Value="Skeleton build: load check only." />
 	<ExternalLink Type="github" Url="https://github.com/enversel/Metro-Studio" />
+	<!-- Dependency: Modular Transport Station [Subway Freedom],
+	     whose FreedomSubwayStraitPlatformLevelXX assets provide
+	     the underground platforms. -->
+	<Dependency Id="84644" />
 	<!-- Dependency: Anarchy (hard). The publisher dependency field is
 	     filled in on first upload; keep this note until then. -->
 	<AccessLevel Value="Private" />

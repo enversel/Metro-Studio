@@ -27,12 +27,15 @@ namespace MetroStudio
     /// Prefabs (survey re-read 2026-12-15): SubwayStation01 is the
     /// vanilla UNDERGROUND station -- entrance building at its
     /// origin, double track + island stops built in at y=-20,
-    /// pedestrian slope to y=-6.3. Underground platforms and exits
-    /// use the pruned clones from StationClonePrefabSystem
-    /// (platform body only / entrance only), falling back to
-    /// vanilla SubwayStation01 if a clone is not ready. Surface
-    /// platform SubwayStation02, connections Invisible Pedestrian
-    /// Path.
+    /// pedestrian slope to y=-6.3. Underground platforms use the
+    /// Modular Transport Station [Subway Freedom] dependency
+    /// assets (FreedomSubwayStraitPlatformLevel20/30/40/50,
+    /// editor-baked depth platforms, origin at ground level),
+    /// mapped to the nearest available depth; if that mod is
+    /// missing they fall back to the pruned clones from
+    /// StationClonePrefabSystem, then to vanilla SubwayStation01.
+    /// Exits use the pruned entrance clone. Surface platform
+    /// SubwayStation02, connections Invisible Pedestrian Path.
     /// Anarchy is a hard dependency, so overlap errors are logged but
     /// do not block Apply in this first version.
     /// </summary>
@@ -50,6 +53,17 @@ namespace MetroStudio
         private bool _tempQueryReady;
         private int _emittedPedSegments;
         private int _emittedObjects;
+        // Per-build platform resolution: which platforms got a
+        // Freedom dependency asset, and the depth actually built
+        // (mapped to -20/-30/-40/-50, may differ from the plan).
+        // Connections, shaft levels and the walk-diagnosis
+        // snapshot must all use the built depth, not the planned.
+        private readonly HashSet<PlatformRecord> _freedomPlatforms =
+            new HashSet<PlatformRecord>();
+        private readonly Dictionary<PlatformRecord, double> _builtDepths =
+            new Dictionary<PlatformRecord, double>();
+        private readonly HashSet<string> _missingFreedom =
+            new HashSet<string>();
 
         private const float PedPieceLength = 40f;
         // Platform walking level relative to track depth:
@@ -62,6 +76,26 @@ namespace MetroStudio
         private const float UndergroundTrackDepth = -20f;
         // Bottom of SubwayStation01's internal pedestrian slope.
         private const float ExitWalkOffset = -6.3f;
+        // Modular Transport Station [Subway Freedom] platform
+        // assets exist only at these depths (note the asset
+        // name's "Strait" spelling is the author's).
+        private static readonly int[] FreedomDepths = { -20, -30, -40, -50 };
+
+        private static int NearestFreedomDepth(double depth)
+        {
+            int best = FreedomDepths[0];
+            foreach (int d in FreedomDepths)
+                if (Math.Abs(depth - d) < Math.Abs(depth - best))
+                    best = d;
+            return best;
+        }
+
+        private static string FreedomPlatformName(int depth)
+            => "FreedomSubwayStraitPlatformLevel" + (-depth);
+
+        /// <summary>Depth the platform was actually built at.</summary>
+        private double BuiltDepth(PlatformRecord p)
+            => _builtDepths.TryGetValue(p, out double d) ? d : p.Depth;
 
         /// <summary>Called from OnUpdate while panel open on phase 3/4.</summary>
         private void UpdateBuild()
@@ -120,17 +154,22 @@ namespace MetroStudio
             int objects = 0, nets = 0;
             _emittedPedSegments = 0;
             _emittedObjects = 0;
+            _freedomPlatforms.Clear();
+            _builtDepths.Clear();
             foreach (var p in BuilderState.Plan.Platforms)
             {
                 Entity prefab;
                 float trackLocalY = PlatformTrackLocalY;
-                // Depth clone: body pre-shifted inside the prefab,
-                // origin at ground level (no lot pit). Legacy
-                // clone / vanilla fallback: origin sunk so the
-                // built-in track lands on the planned depth.
+                // Freedom asset / depth clone: body pre-shifted
+                // inside the prefab, origin at ground level (no
+                // lot pit). Legacy clone / vanilla fallback:
+                // origin sunk so the built-in track lands on the
+                // planned depth.
                 bool depthClone = false;
                 if (p.Surface)
                     prefab = FindPrefab("SubwayStation02");
+                else if ((prefab = FindFreedomPlatform(p)) != Entity.Null)
+                    depthClone = true;
                 else if ((prefab = clones.PlatformPrefabForDepth(p.Depth))
                     != Entity.Null)
                     depthClone = true;
@@ -236,7 +275,7 @@ namespace MetroStudio
                 {
                     if (p.Surface) continue;
                     var shaftPoint = new float3((float)station.Shaft.X,
-                        (float)(p.GroundY + p.Depth) + PlatformWalkOffset,
+                        (float)(p.GroundY + BuiltDepth(p)) + PlatformWalkOffset,
                         (float)station.Shaft.Z);
                     shaftLevels.Add(shaftPoint);
                     count += EmitPath(path, PlatformWalkPoint(p), shaftPoint);
@@ -252,11 +291,20 @@ namespace MetroStudio
             return count;
         }
 
-        // Platform clone's access point, local (-9.26, 11, -2.65)
-        // in the survey (track at local y=10, platform level +1).
-        private static float3 PlatformWalkPoint(PlatformRecord p)
-            => LocalToWorld(p.X, p.Z, p.AngleDeg, -9.26f,
-                (float)(p.GroundY + p.Depth) + PlatformWalkOffset, -2.65f);
+        // Platform walk point. Clone: access point local
+        // (-9.26, 11, -2.65) in the survey (track at local y=10,
+        // platform level +1). Freedom dependency asset: internal
+        // access location unknown, so estimate the platform
+        // centre at built depth +1; the invisible path endpoint
+        // just needs to land on the platform's pedestrian area.
+        // If citizens do not board, this estimate is the first
+        // thing to measure in game (see build log asset names).
+        private float3 PlatformWalkPoint(PlatformRecord p)
+            => _freedomPlatforms.Contains(p)
+                ? LocalToWorld(p.X, p.Z, p.AngleDeg, 0f,
+                    (float)(p.GroundY + BuiltDepth(p)) + PlatformWalkOffset, 0f)
+                : LocalToWorld(p.X, p.Z, p.AngleDeg, -9.26f,
+                    (float)(p.GroundY + BuiltDepth(p)) + PlatformWalkOffset, -2.65f);
 
         /// <summary>Local offset rotated by the placement angle (RotateY).</summary>
         private static float3 LocalToWorld(double x, double z,
@@ -507,7 +555,7 @@ namespace MetroStudio
                     Number = p.UndergroundIndex,
                     X = walk.x, Y = walk.y, Z = walk.z,
                     CentreX = (float)p.X,
-                    CentreY = (float)(p.GroundY + p.Depth),
+                    CentreY = (float)(p.GroundY + BuiltDepth(p)),
                     CentreZ = (float)p.Z,
                 });
             }
@@ -539,7 +587,7 @@ namespace MetroStudio
                 {
                     top = math.max(top, (float)p.GroundY + 2f);
                     bottom = math.min(bottom,
-                        (float)(p.GroundY + p.Depth) - 4f);
+                        (float)(p.GroundY + BuiltDepth(p)) - 4f);
                 }
                 BuilderState.BuiltShaftTopY = top;
                 BuilderState.BuiltShaftBottomY = bottom;
@@ -562,6 +610,10 @@ namespace MetroStudio
                   .Append(",\"groundY\":").Append(p.GroundY.ToString("F2", Inv))
                   .Append(",\"angle\":").Append(p.AngleDeg.ToString("F1", Inv))
                   .Append(",\"depth\":").Append(p.Depth.ToString("F1", Inv))
+                  .Append(",\"builtDepth\":")
+                  .Append(BuiltDepth(p).ToString("F1", Inv))
+                  .Append(",\"freedom\":")
+                  .Append(_freedomPlatforms.Contains(p) ? "true" : "false")
                   .Append('}');
             }
             sb.Append("],\"exits\":[");
@@ -608,6 +660,39 @@ namespace MetroStudio
                 Mod.log.Warn("Metro Studio: terrain sample failed: " + e.Message);
                 return 0f;
             }
+        }
+
+        /// <summary>
+        /// Modular Transport Station platform asset for the
+        /// nearest available depth, or Null (with one warning per
+        /// missing asset) so the caller falls back to our clones.
+        /// Records the built depth and marks the platform so the
+        /// walk point uses the asset's estimated centre access.
+        /// The asset is a ServiceUpgrade in its own mod; whether
+        /// standalone placement works is an in-game check -- the
+        /// log line names exactly what was placed.
+        /// </summary>
+        private Entity FindFreedomPlatform(PlatformRecord p)
+        {
+            int depth = NearestFreedomDepth(p.Depth);
+            string name = FreedomPlatformName(depth);
+            if (_missingFreedom.Contains(name)) return Entity.Null;
+            var prefab = FindPrefab(name);
+            if (prefab == Entity.Null)
+            {
+                _missingFreedom.Add(name);
+                Mod.log.Warn($"Metro Studio: dependency asset '{name}' "
+                    + "not found (Modular Transport Station missing?); "
+                    + "falling back to the built-in platform clone.");
+                return Entity.Null;
+            }
+            _freedomPlatforms.Add(p);
+            _builtDepths[p] = depth;
+            Mod.log.Info($"Metro Studio: underground platform "
+                + $"{p.UndergroundIndex} uses dependency asset "
+                + $"'{name}' (planned depth {p.Depth:F0} m, "
+                + $"built depth {depth} m).");
+            return prefab;
         }
 
         /// <summary>Prefab entity by exact name, cached (survey approach).</summary>
