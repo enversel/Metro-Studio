@@ -223,14 +223,23 @@ namespace MetroStudio
 
             if (BuilderState.Plan.UndergroundCount >= 2 && station.HasShaft)
             {
+                var shaftLevels = new List<float3>();
                 foreach (var p in platforms)
                 {
                     if (p.Surface) continue;
                     var shaftPoint = new float3((float)station.Shaft.X,
                         (float)(p.GroundY + p.Depth) + PlatformWalkOffset,
                         (float)station.Shaft.Z);
+                    shaftLevels.Add(shaftPoint);
                     count += EmitPath(path, PlatformWalkPoint(p), shaftPoint);
                 }
+                // Vertical shaft: connect consecutive levels, else
+                // each platform reaches only its own shaft point and
+                // transfer between levels is impossible (diagnosis
+                // showed every exit reaching exactly one platform).
+                shaftLevels.Sort((a, b) => b.y.CompareTo(a.y));
+                for (int i = 0; i + 1 < shaftLevels.Count; i++)
+                    count += EmitPath(path, shaftLevels[i], shaftLevels[i + 1]);
             }
             return count;
         }

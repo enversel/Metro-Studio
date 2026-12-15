@@ -65,6 +65,7 @@ namespace MetroStudio
 
         private PrefabSystem _prefabSystem;
         private EntityQuery _buildingPrefabQuery;
+        private EntityQuery _netPrefabQuery;
         private bool _done;
 
         [Preserve]
@@ -75,6 +76,10 @@ namespace MetroStudio
             _buildingPrefabQuery = GetEntityQuery(
                 ComponentType.ReadOnly<PrefabData>(),
                 ComponentType.ReadOnly<BuildingData>(),
+                ComponentType.Exclude<Game.Common.Deleted>());
+            _netPrefabQuery = GetEntityQuery(
+                ComponentType.ReadOnly<PrefabData>(),
+                ComponentType.ReadOnly<NetData>(),
                 ComponentType.Exclude<Game.Common.Deleted>());
         }
 
@@ -111,6 +116,7 @@ namespace MetroStudio
                     if (!found.Contains(target))
                         Mod.log.Info("Metro Studio prefab survey: target "
                             + target + " NOT FOUND");
+                DumpNetPrefabs();
                 Mod.log.Info("Metro Studio prefab survey end (v2), "
                     + found.Count + "/" + TargetNames.Length
                     + " targets found");
@@ -120,6 +126,37 @@ namespace MetroStudio
                 _done = true;
                 Mod.log.Error(e, "Metro Studio: prefab survey failed");
             }
+        }
+
+        // Track prefab names: the station-track lookup by PrefabID
+        // failed in game although the survey shows the name on
+        // SubwayStationElevated01's subnet, so list every net
+        // prefab whose name mentions Subway/Station/Track with its
+        // exact managed type and PrefabID.
+        private void DumpNetPrefabs()
+        {
+            using var nets = _netPrefabQuery.ToEntityArray(Allocator.Temp);
+            int shown = 0;
+            for (int i = 0; i < nets.Length; i++)
+            {
+                if (_prefabSystem == null
+                    || !_prefabSystem.TryGetPrefab<PrefabBase>(
+                        nets[i], out var prefab)
+                    || prefab == null) continue;
+                var name = prefab.name ?? "";
+                if (name.IndexOf("Subway", StringComparison.OrdinalIgnoreCase) < 0
+                    && name.IndexOf("Station", StringComparison.OrdinalIgnoreCase) < 0
+                    && name.IndexOf("Track", StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                shown++;
+                Mod.log.Info("Metro Studio prefab survey: netPrefab name='"
+                    + name + "' type=" + prefab.GetType().FullName
+                    + " prefabId=" + prefab.GetPrefabID()
+                    + " builtin=" + prefab.isBuiltin
+                    + " entity=" + nets[i].Index + ":" + nets[i].Version);
+            }
+            Mod.log.Info("Metro Studio prefab survey: netPrefabs shown="
+                + shown + "/" + nets.Length);
         }
 
         private void DumpPrefab(Entity entity, PrefabBase prefab)

@@ -63,6 +63,7 @@ namespace MetroStudio
 
         private PrefabSystem _prefabs;
         private EntityQuery _buildings;
+        private EntityQuery _netPrefabs;
         private int _attempts;
         private bool _failed;
 
@@ -86,6 +87,9 @@ namespace MetroStudio
             _buildings = GetEntityQuery(
                 ComponentType.ReadOnly<PrefabData>(),
                 ComponentType.ReadOnly<BuildingData>());
+            _netPrefabs = GetEntityQuery(
+                ComponentType.ReadOnly<PrefabData>(),
+                ComponentType.ReadOnly<NetData>());
         }
 
         [Preserve]
@@ -114,7 +118,9 @@ namespace MetroStudio
                         new PrefabID("TrackPrefab", StationTrackName),
                         out var trackPrefab))
                     stationTrack = trackPrefab as NetPrefab;
-                else
+                if (stationTrack == null)
+                    stationTrack = FindNetPrefabByName(StationTrackName);
+                if (stationTrack == null)
                     Mod.log.Warn("Metro Studio: station track prefab '"
                         + StationTrackName + "' not found; platform "
                         + "keeps plain Double Subway Track.");
@@ -147,6 +153,23 @@ namespace MetroStudio
                 && _prefabs.TryGetEntity(prefab, out var entity))
                 return entity;
             return Entity.Null;
+        }
+
+        // PrefabID lookup failed in game for the station track
+        // although the name exists on a vanilla subnet; scan net
+        // prefab entities by exact name as a fallback.
+        private NetPrefab FindNetPrefabByName(string name)
+        {
+            using var list = _netPrefabs.ToEntityArray(Allocator.Temp);
+            for (int i = 0; i < list.Length; i++)
+                if (_prefabs.TryGetPrefab<NetPrefab>(list[i], out var n)
+                    && n != null && n.name == name)
+                {
+                    Mod.log.Info("Metro Studio: station track found by "
+                        + "scan: " + n.name + " (" + n.GetType().Name + ").");
+                    return n;
+                }
+            return null;
         }
 
         private BuildingPrefab FindSource(string name)
