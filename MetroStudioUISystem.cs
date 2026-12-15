@@ -58,6 +58,7 @@ namespace MetroStudio
             AddBinding(new TriggerBinding<bool>(Group, "SetSurfaceMode", SetSurfaceMode));
             AddBinding(new TriggerBinding(Group, "NextPhase", NextPhase));
             AddBinding(new TriggerBinding(Group, "PreviousPhase", PreviousPhase));
+            AddBinding(new TriggerBinding(Group, "ResetPlan", ResetPlan));
         }
 
         [Preserve]
@@ -142,6 +143,24 @@ namespace MetroStudio
                 RefreshCanAdvance();
                 SyncToolActivation();
             }
+        }
+
+        /// <summary>
+        /// Red reset button: clear all platform/exit records and
+        /// start over at phase 1, underground first.
+        /// </summary>
+        private void ResetPlan()
+        {
+            BuilderState.Plan.Clear();
+            BuilderState.AngleDeg = 0;
+            _exitCount.Update(0);
+            _phase.Update(PhasePlatform);
+            BuilderState.Phase = PhasePlatform;
+            _surfaceMode.Update(false);
+            BuilderState.SurfaceMode = false;
+            SyncCounts();
+            SyncToolActivation();
+            Mod.log.Info("Metro Studio: plan reset.");
         }
 
         private void PreviousPhase()

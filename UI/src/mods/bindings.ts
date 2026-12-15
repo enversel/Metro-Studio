@@ -25,3 +25,4 @@ export const setSurfaceMode = (surface: boolean) =>
   trigger(MOD, "SetSurfaceMode", surface);
 export const nextPhase = () => trigger(MOD, "NextPhase");
 export const previousPhase = () => trigger(MOD, "PreviousPhase");
+export const resetPlan = () => trigger(MOD, "ResetPlan");

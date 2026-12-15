@@ -49,5 +49,6 @@
   "settings.RotateLeftKey.label": "플랫폼 왼쪽 회전",
   "settings.RotateLeftKey.desc": "배치 중 플랫폼을 반시계 방향으로 돌립니다. 꾹 누르면 계속 회전합니다.",
   "settings.RotateRightKey.label": "플랫폼 오른쪽 회전",
-  "settings.RotateRightKey.desc": "배치 중 플랫폼을 시계 방향으로 돌립니다. 꾹 누르면 계속 회전합니다."
+  "settings.RotateRightKey.desc": "배치 중 플랫폼을 시계 방향으로 돌립니다. 꾹 누르면 계속 회전합니다.",
+  "overlay.reset": "계획 취소"
 }

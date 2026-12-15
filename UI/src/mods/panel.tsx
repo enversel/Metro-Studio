@@ -11,6 +11,7 @@ import {
   phase$,
   platformCount$,
   previousPhase,
+  resetPlan,
   setPanelOpen,
   setSurfaceMode,
   surfaceMode$,
@@ -228,6 +229,16 @@ export const MetroStudioPanel = () => {
           }}
         >
           {t("overlay.back", "Back")}
+        </button>
+        <button
+          className={styles.resetButton}
+          onMouseDown={(e) => { e.stopPropagation(); endDrag(); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            resetPlan();
+          }}
+        >
+          {t("overlay.reset", "Reset plan")}
         </button>
         <button
           className={

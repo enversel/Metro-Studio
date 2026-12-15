@@ -40,7 +40,7 @@ namespace MetroStudio
         private ProxyAction _rotateRightAction;
         private double _nextLeftRepeat;
         private double _nextRightRepeat;
-        private const double RepeatIntervalSeconds = 0.5;
+        private const double RepeatIntervalSeconds = 0.12;
 
         private ProxyAction RotateAction(bool left)
         {
@@ -157,7 +157,14 @@ namespace MetroStudio
             var im = InputManager.instance;
             if (im != null && im.hasInputFieldFocus) return;
 
-            if (SafePressed(cancelAction))
+            // CS2's cancel action fires on right-click too, which is
+            // our undo. Parking Lot Tool guards its escape the same
+            // way: cancel only counts when secondary was not pressed,
+            // so right-click undoes and the overlay stays open.
+            bool secondaryPressed = SafePressed(secondaryApplyAction)
+                || (Mouse.current != null
+                    && Mouse.current.rightButton.wasPressedThisFrame);
+            if (SafePressed(cancelAction) && !secondaryPressed)
             {
                 // Esc closes the overlay; the UI system polls the state.
                 BuilderState.PanelOpen = false;
@@ -168,7 +175,7 @@ namespace MetroStudio
             double step = Mod.Settings?.RotationStep ?? 5;
             double now = UnityEngine.Time.realtimeSinceStartupAsDouble;
             // First press rotates immediately; holding repeats every
-            // 0.5 s. Bindings are rebindable in the options page;
+            // 0.12 s. Bindings are rebindable in the options page;
             // raw Q/E is only a fallback if the action is missing.
             if (RotateHeld(true, ref _nextLeftRepeat, now))
                 BuilderState.AngleDeg = PlatformPlan.Rotate(BuilderState.AngleDeg, -1, step);

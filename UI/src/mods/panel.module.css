@@ -166,3 +166,18 @@
 .nextButton.disabled:hover {
   background-color: #1f7ae0;
 }
+
+.resetButton {
+  padding: 10rem 16rem;
+  border-radius: 8rem;
+  border: none;
+  background-color: #c0392b;
+  color: #ffffff;
+  font-size: 14rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.resetButton:hover {
+  background-color: #d64541;
+}
