@@ -9,3 +9,7 @@ const register: ModRegistrar = (moduleRegistry) => {
 };
 
 export default register;
+
+// The game only loads this mod's .css file when the module exports
+// hasCSS; without it the panel renders unstyled in document flow.
+export const hasCSS = true;

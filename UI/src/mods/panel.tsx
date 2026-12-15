@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { useValue } from "cs2/api";
 import {
   canAdvance$,
@@ -39,6 +40,35 @@ export const MetroStudioPanel = () => {
   const exits = useValue(exitCount$);
   const canAdvance = useValue(canAdvance$);
 
+  // Draggable window: position in px, kept in state so it survives
+  // close/reopen. Default: upper right, clear of the toolbar.
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const panelW = 372 * (window.innerHeight / 1080);
+  const cur = pos ?? { x: Math.max(8, window.innerWidth - panelW - 16), y: 64 };
+
+  const clamp = (x: number, y: number) => ({
+    x: Math.min(Math.max(0, x), Math.max(0, window.innerWidth - panelW)),
+    y: Math.min(Math.max(0, y), Math.max(0, window.innerHeight - 48)),
+  });
+
+  const startDrag = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    drag.current = { dx: e.clientX - cur.x, dy: e.clientY - cur.y };
+    const move = (ev: MouseEvent) => {
+      if (drag.current)
+        setPos(clamp(ev.clientX - drag.current.dx, ev.clientY - drag.current.dy));
+    };
+    const up = () => {
+      drag.current = null;
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
   if (!open) return null;
 
   const swallow = (e: React.MouseEvent) => {
@@ -49,17 +79,19 @@ export const MetroStudioPanel = () => {
   return (
     <div
       className={styles.panel}
+      style={{ left: `${cur.x}px`, top: `${cur.y}px` }}
       onMouseDown={swallow}
       onMouseUp={swallow}
       onClick={swallow}
       onContextMenu={swallow}
     >
-      <div className={styles.header}>
+      <div className={styles.header} onMouseDown={startDrag}>
         <div className={styles.title}>
           {t("overlay.title", "Metro Studio")}
         </div>
         <button
           className={styles.closeButton}
+          onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             setPanelOpen(false);
