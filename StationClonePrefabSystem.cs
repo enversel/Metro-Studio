@@ -45,31 +45,23 @@ namespace MetroStudio
         public const string PlatformPrefabName = "MetroStudio Underground Platform";
         public const string ExitPrefabName = "MetroStudio Station Exit";
         private const string SourceName = "SubwayStation01";
-        // SubwayStation01 has NO underground platform mesh: its only
-        // mesh is the entrance building (bounds y -6.3..5, survey
-        // 2026-12-15); underground sub-objects are only spawns
-        // (y=-19) and stops (y=-20, z=+-3.5), and sub-areas are all
-        // surface (y=0). The vanilla underground platform visual
-        // therefore comes from the track subnet's composition, not
-        // a building mesh. Transplanting SubwayStation03's mesh at
-        // (0,-20,4) broke that: the track subnet and stops are
-        // parented to mesh 0 (m_ParentMesh/m_ParentIndex=0 in the
-        // survey), so moving mesh 0 shifted track+stops another
-        // -20 m (invisible, unconnectable) and the borrowed surface
-        // mesh rendered as flat slabs. Instead: no building mesh,
-        // and swap the track subnet to the station track prefab
-        // whose composition carries the platform visual (the same
-        // prefab the elevated station uses, survey 2026-12-15).
-        private const string StationTrackName =
-            "Double Subway Track - Station Middle";
+        // Platform body source: the elevated station. Survey
+        // 2026-12-15 proved SubwayStation01 has NO platform mesh
+        // (entrance only, track subnet parented to that mesh), so
+        // a mesh-less clone renders nothing underground even with
+        // the station track swapped in. Elevated01 IS a platform
+        // body: mesh 151.6x7.6, Station Middle track at local
+        // y=10, island stops/spawns/access at y=11, NetObject
+        // setting MiddlePlatform composition state. Sunk so its
+        // track lands on the planned depth, it is exactly the
+        // grade-separated platform visual the mod exists for.
+        private const string PlatformSourceName = "SubwayStationElevated01";
         private const int ReadyDelayFrames = 3;
 
         private PrefabSystem _prefabs;
         private EntityQuery _buildings;
-        private EntityQuery _netPrefabs;
         private int _attempts;
         private bool _failed;
-        private bool _waitingLogged;
 
         public Entity PlatformPrefab { get; private set; }
         public Entity ExitPrefab { get; private set; }
@@ -91,9 +83,6 @@ namespace MetroStudio
             _buildings = GetEntityQuery(
                 ComponentType.ReadOnly<PrefabData>(),
                 ComponentType.ReadOnly<BuildingData>());
-            _netPrefabs = GetEntityQuery(
-                ComponentType.ReadOnly<PrefabData>(),
-                ComponentType.ReadOnly<NetData>());
         }
 
         [Preserve]
@@ -116,42 +105,11 @@ namespace MetroStudio
                 }
 
                 var source = FindSource(SourceName);
-                if (source == null) return; // prefabs not loaded yet
-                NetPrefab stationTrack = null;
-                if (_prefabs.TryGetPrefab(
-                        new PrefabID("TrackPrefab", StationTrackName),
-                        out var trackPrefab))
-                    stationTrack = trackPrefab as NetPrefab;
-                if (stationTrack == null)
-                    stationTrack = FindNetPrefabByName(StationTrackName);
-                if (stationTrack == null && _attempts <= 600)
-                {
-                    // Building prefabs load before net prefabs: the
-                    // source station is visible while the station
-                    // track is not (log 2026-12-15: not-found at
-                    // clone registration, name present 5 s later in
-                    // the survey). Registering now would bake the
-                    // plain track into the clone for the whole
-                    // session, so wait and retry next PrefabUpdate
-                    // (still before PrefabInitializeSystem that
-                    // frame, per Placemaker's registration rule).
-                    if (!_waitingLogged)
-                    {
-                        _waitingLogged = true;
-                        Mod.log.Info("Metro Studio: waiting for net "
-                            + "prefabs before registering station clones.");
-                    }
-                    return;
-                }
-                if (stationTrack == null)
-                    Mod.log.Warn("Metro Studio: station track prefab '"
-                        + StationTrackName + "' not found after "
-                        + _attempts + " attempts; platform "
-                        + "keeps plain Double Subway Track.");
-
+                var platformSource = FindSource(PlatformSourceName);
+                if (source == null || platformSource == null) return;
                 if (PlatformPrefab == Entity.Null)
                     PlatformPrefab = Register(
-                        MakePlatformClone(source, stationTrack));
+                        MakePlatformClone(platformSource));
                 if (ExitPrefab == Entity.Null)
                     ExitPrefab = Register(MakeExitClone(source));
                 if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null)
@@ -179,23 +137,6 @@ namespace MetroStudio
             return Entity.Null;
         }
 
-        // PrefabID lookup failed in game for the station track
-        // although the name exists on a vanilla subnet; scan net
-        // prefab entities by exact name as a fallback.
-        private NetPrefab FindNetPrefabByName(string name)
-        {
-            using var list = _netPrefabs.ToEntityArray(Allocator.Temp);
-            for (int i = 0; i < list.Length; i++)
-                if (_prefabs.TryGetPrefab<NetPrefab>(list[i], out var n)
-                    && n != null && n.name == name)
-                {
-                    Mod.log.Info("Metro Studio: station track found by "
-                        + "scan: " + n.name + " (" + n.GetType().Name + ").");
-                    return n;
-                }
-            return null;
-        }
-
         private BuildingPrefab FindSource(string name)
         {
             using var list = _buildings.ToEntityArray(Allocator.Temp);
@@ -218,16 +159,23 @@ namespace MetroStudio
             return _prefabs.GetEntity(clone);
         }
 
-        /// <summary>Underground body only: no entrance, no surface parts.</summary>
+        /// <summary>
+        /// Platform body only, from the elevated station sunk
+        /// underground: platform mesh (not the pillar mesh),
+        /// platform-level sub-objects (stops, spawns, access,
+        /// fences, lights at local y&gt;=10), station track subnet.
+        /// Ground-level parts (entrance spawns, rocks, virtual
+        /// pillars, pavement) are pruned so nothing surfaces.
+        /// </summary>
         private static BuildingPrefab MakePlatformClone(
-            BuildingPrefab source, NetPrefab stationTrack)
+            BuildingPrefab source)
         {
             var clone = (BuildingPrefab)source.Clone(PlatformPrefabName);
-            // No building mesh at all (see StationTrackName note):
-            // an empty mesh list leaves track/stops at their survey
-            // positions, and the platform visual comes from the
-            // station track composition.
-            clone.m_Meshes = new ObjectMeshInfo[0];
+            // Mesh 0 is the platform structure; mesh 1 is the
+            // pillar/legs down to the ground, which must not poke
+            // through the surface from underground.
+            if (clone.m_Meshes != null && clone.m_Meshes.Length > 1)
+                clone.m_Meshes = new[] { clone.m_Meshes[0] };
             clone.m_LotWidth = 1;
             clone.m_LotDepth = 1;
             var terraform = clone.AddOrGetComponent<BuildingTerraformOverride>();
@@ -235,38 +183,24 @@ namespace MetroStudio
             terraform.m_DontLower = true;
 
             PruneSubObjects(clone, keep: info =>
-                info.m_Position.y <= -10f
-                && NameOf(info.m_Object) != "Pedestrian Access Location");
-            // One access point, moved underground beside the spawns
-            // (local -9.8, -19) so invisible paths can connect and
-            // the building is not flagged as having no pedestrian
-            // access. Reuses the vanilla access sub-object prefab.
-            AddUndergroundAccess(clone, source);
+                info.m_Position.y >= 10f && info.m_ParentMesh != 1);
+            // Track subnet already is Station Middle with the
+            // Elevated upgrade (survey); keep it untouched so the
+            // platform composition pieces render. ParentMesh=0
+            // stays valid because mesh 0 is kept.
             PruneSubNets(clone, keep: info =>
-                NameOf(info.m_NetPrefab) == "Double Subway Track");
-            // Platform visual: station track composition instead of
-            // plain track (curve/nodes unchanged, y=-20, x=+-100).
-            if (stationTrack != null
-                && clone.TryGet<ObjectSubNets>(out var subNets)
-                && subNets.m_SubNets != null)
-            {
-                for (int i = 0; i < subNets.m_SubNets.Length; i++)
-                {
-                    var info = subNets.m_SubNets[i];
-                    info.m_NetPrefab = stationTrack;
-                    subNets.m_SubNets[i] = info;
-                }
-                Mod.log.Info("Metro Studio: platform clone track = "
-                    + stationTrack.name + ".");
-            }
+                NameOf(info.m_NetPrefab).Contains("Subway Track"));
 
             clone.Remove<ObjectSubAreas>();
             clone.Remove<ObjectSubLanes>();
+            clone.Remove<StandingObject>();
             clone.Remove<UIObject>();
             clone.Remove<Unlockable>();
             clone.Remove<UnlockOnBuild>();
             clone.Remove<ObsoleteIdentifiers>();
             clone.Remove<EffectSource>();
+            Mod.log.Info("Metro Studio: platform clone from "
+                + PlatformSourceName + " (platform mesh + station track).");
             return clone;
         }
 
@@ -333,24 +267,5 @@ namespace MetroStudio
             subNets.m_SubNets = kept.ToArray();
         }
 
-        private static void AddUndergroundAccess(
-            BuildingPrefab clone, BuildingPrefab source)
-        {
-            if (!source.TryGet<ObjectSubObjects>(out var sourceSubs)
-                || sourceSubs.m_SubObjects == null) return;
-            foreach (var info in sourceSubs.m_SubObjects)
-            {
-                if (NameOf(info.m_Object) != "Pedestrian Access Location")
-                    continue;
-                var access = info;
-                access.m_Position = new float3(-9.8f, -19f, 0f);
-                if (!clone.TryGet<ObjectSubObjects>(out var subs)
-                    || subs.m_SubObjects == null) return;
-                var list = new List<ObjectSubObjectInfo>(subs.m_SubObjects)
-                    { access };
-                subs.m_SubObjects = list.ToArray();
-                return;
-            }
-        }
     }
 }

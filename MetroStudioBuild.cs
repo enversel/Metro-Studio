@@ -56,7 +56,9 @@ namespace MetroStudio
         // SubwayStation01 pedestrian spawn points sit at y=-19 with
         // the track at y=-20, i.e. 1 m above track level.
         private const float PlatformWalkOffset = 1f;
-        // Built-in track depth of SubwayStation01 below its origin.
+        // Platform clone (from SubwayStationElevated01) track
+        // height above its origin; vanilla fallback track depth.
+        private const float PlatformTrackLocalY = 10f;
         private const float UndergroundTrackDepth = -20f;
         // Bottom of SubwayStation01's internal pedestrian slope.
         private const float ExitWalkOffset = -6.3f;
@@ -121,6 +123,7 @@ namespace MetroStudio
             foreach (var p in BuilderState.Plan.Platforms)
             {
                 Entity prefab;
+                float trackLocalY = PlatformTrackLocalY;
                 if (p.Surface)
                     prefab = FindPrefab("SubwayStation02");
                 else if (clones.IsReady(clones.PlatformPrefab))
@@ -130,6 +133,7 @@ namespace MetroStudio
                     Mod.log.Warn("Metro Studio: platform clone not ready, "
                         + "falling back to vanilla SubwayStation01.");
                     prefab = FindPrefab("SubwayStation01");
+                    trackLocalY = UndergroundTrackDepth;
                 }
                 if (prefab == Entity.Null) continue;
                 // Surface station (SubwayStation02: bounds y 0..11.8,
@@ -148,11 +152,11 @@ namespace MetroStudio
                     groundY = sampled;
                 }
                 // Underground: shift the origin so the built-in
-                // -20 m track lands on the planned depth. The
-                // platform clone has no entrance mesh or lot, so
-                // nothing surfaces or terraforms at any depth.
+                // track lands on the planned depth (clone track
+                // local y=+10, fallback y=-20). The clone lot is
+                // 1x1 with terraform off, so nothing surfaces.
                 double originOffset = p.Surface
-                    ? 0 : p.Depth - UndergroundTrackDepth;
+                    ? 0 : p.Depth - trackLocalY;
                 var pos = new float3((float)p.X,
                     (float)(groundY + originOffset), (float)p.Z);
                 EmitObject(prefab, pos, (float)p.AngleDeg,
@@ -244,11 +248,11 @@ namespace MetroStudio
             return count;
         }
 
-        // Platform clone's underground access/spawn point,
-        // local (-9.8, -19, 0) in the survey (track at -20).
+        // Platform clone's access point, local (-9.26, 11, -2.65)
+        // in the survey (track at local y=10, platform level +1).
         private static float3 PlatformWalkPoint(PlatformRecord p)
-            => LocalToWorld(p.X, p.Z, p.AngleDeg, -9.8f,
-                (float)(p.GroundY + p.Depth) + PlatformWalkOffset, 0f);
+            => LocalToWorld(p.X, p.Z, p.AngleDeg, -9.26f,
+                (float)(p.GroundY + p.Depth) + PlatformWalkOffset, -2.65f);
 
         /// <summary>Local offset rotated by the placement angle (RotateY).</summary>
         private static float3 LocalToWorld(double x, double z,
