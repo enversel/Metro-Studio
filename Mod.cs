@@ -39,6 +39,10 @@ namespace MetroStudio
 
             Localization.Register(_setting);
 
+            // Pruned station clones must register before prefab
+            // initialization, every load, so saves resolve them.
+            updateSystem.UpdateBefore<StationClonePrefabSystem,
+                Game.Prefabs.PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
             updateSystem.UpdateAt<MetroStudioToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<MetroStudioUISystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<MetroStudioOverlaySystem>(SystemUpdatePhase.Rendering);

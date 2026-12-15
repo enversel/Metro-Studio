@@ -26,12 +26,12 @@ namespace MetroStudio
     /// Prefabs (survey re-read 2026-12-15): SubwayStation01 is the
     /// vanilla UNDERGROUND station -- entrance building at its
     /// origin, double track + island stops built in at y=-20,
-    /// pedestrian slope to y=-6.3. SubwayStation03 is a small
-    /// SURFACE station (track at y=0); using it underground dug a
-    /// terrain pit. Surface platform SubwayStation02. Exits reuse
-    /// SubwayStation01's entrance for now (its track/stops ride
-    /// along; the pruned clone is the next step), connections
-    /// Invisible Pedestrian Path.
+    /// pedestrian slope to y=-6.3. Underground platforms and exits
+    /// use the pruned clones from StationClonePrefabSystem
+    /// (platform body only / entrance only), falling back to
+    /// vanilla SubwayStation01 if a clone is not ready. Surface
+    /// platform SubwayStation02, connections Invisible Pedestrian
+    /// Path.
     /// Anarchy is a hard dependency, so overlap errors are logged but
     /// do not block Apply in this first version.
     /// </summary>
@@ -111,18 +111,26 @@ namespace MetroStudio
             BuilderState.BuildDone = false;
             BuilderState.BuildStatus = "building";
 
+            var clones = World.GetOrCreateSystemManaged<StationClonePrefabSystem>();
             int objects = 0, nets = 0;
             foreach (var p in BuilderState.Plan.Platforms)
             {
-                string name = p.Surface ? "SubwayStation02" : "SubwayStation01";
-                var prefab = FindPrefab(name);
+                Entity prefab;
+                if (p.Surface)
+                    prefab = FindPrefab("SubwayStation02");
+                else if (clones.IsReady(clones.PlatformPrefab))
+                    prefab = clones.PlatformPrefab;
+                else
+                {
+                    Mod.log.Warn("Metro Studio: platform clone not ready, "
+                        + "falling back to vanilla SubwayStation01.");
+                    prefab = FindPrefab("SubwayStation01");
+                }
                 if (prefab == Entity.Null) continue;
                 // Underground: shift the origin so the built-in
-                // -20 m track lands on the planned depth. At -20 m
-                // the origin sits at ground level exactly as vanilla
-                // placement does, so only the small entrance lot
-                // terraforms; deeper levels sink the entrance mesh
-                // below ground (pruned clone will fix that).
+                // -20 m track lands on the planned depth. The
+                // platform clone has no entrance mesh or lot, so
+                // nothing surfaces or terraforms at any depth.
                 double originOffset = p.Surface
                     ? 0 : p.Depth - UndergroundTrackDepth;
                 var pos = new float3((float)p.X,
@@ -133,7 +141,15 @@ namespace MetroStudio
             }
             foreach (var e in BuilderState.Exits.Exits)
             {
-                var prefab = FindPrefab("SubwayStation01");
+                Entity prefab;
+                if (clones.IsReady(clones.ExitPrefab))
+                    prefab = clones.ExitPrefab;
+                else
+                {
+                    Mod.log.Warn("Metro Studio: exit clone not ready, "
+                        + "falling back to vanilla SubwayStation01.");
+                    prefab = FindPrefab("SubwayStation01");
+                }
                 if (prefab == Entity.Null) continue;
                 EmitObject(prefab,
                     new float3((float)e.X, (float)e.GroundY, (float)e.Z),
@@ -173,8 +189,10 @@ namespace MetroStudio
                 if (!station.ExitPlatform.TryGetValue(e.Number, out int idx)
                     || idx < 0 || idx >= platforms.Count) continue;
                 var p = platforms[idx];
-                var from = new float3((float)e.X,
-                    (float)e.GroundY + ExitWalkOffset, (float)e.Z);
+                // Bottom of the exit clone's internal slope,
+                // local (-9.2, -6.3, 0) in the survey.
+                var from = LocalToWorld(e.X, e.Z, e.AngleDeg,
+                    -9.2f, (float)e.GroundY + ExitWalkOffset, 0f);
                 var to = PlatformWalkPoint(p);
                 count += EmitPath(path, from, to);
             }
@@ -193,10 +211,22 @@ namespace MetroStudio
             return count;
         }
 
+        // Platform clone's underground access/spawn point,
+        // local (-9.8, -19, 0) in the survey (track at -20).
         private static float3 PlatformWalkPoint(PlatformRecord p)
-            => new float3((float)p.X,
-                (float)(p.GroundY + p.Depth) + PlatformWalkOffset,
-                (float)p.Z);
+            => LocalToWorld(p.X, p.Z, p.AngleDeg, -9.8f,
+                (float)(p.GroundY + p.Depth) + PlatformWalkOffset, 0f);
+
+        /// <summary>Local offset rotated by the placement angle (RotateY).</summary>
+        private static float3 LocalToWorld(double x, double z,
+            double angleDeg, float localX, float y, float localZ)
+        {
+            double rad = angleDeg * Math.PI / 180.0;
+            double cos = Math.Cos(rad), sin = Math.Sin(rad);
+            return new float3(
+                (float)(x + localX * cos + localZ * sin), y,
+                (float)(z - localX * sin + localZ * cos));
+        }
 
         private void EmitObject(Entity prefab, float3 position,
             float angleDeg, float elevation)
