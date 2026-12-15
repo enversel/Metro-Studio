@@ -36,6 +36,11 @@ namespace MetroStudio
         private ValueBinding<bool> _hasSurface;
         private ValueBinding<int> _nextDepth;
         private ValueBinding<int> _angleDeg;
+        private ValueBinding<int> _nextExitNumber;
+        private ValueBinding<int> _exitDistance;
+        private ValueBinding<bool> _exitSnapped;
+        private ValueBinding<int> _maxExits;
+        private ValueBinding<int> _exitMaxDistance;
 
         [Preserve]
         protected override void OnCreate()
@@ -52,6 +57,11 @@ namespace MetroStudio
             AddBinding(_hasSurface = new ValueBinding<bool>(Group, "HasSurface", false));
             AddBinding(_nextDepth = new ValueBinding<int>(Group, "NextDepth", -20));
             AddBinding(_angleDeg = new ValueBinding<int>(Group, "AngleDeg", 0));
+            AddBinding(_nextExitNumber = new ValueBinding<int>(Group, "NextExitNumber", 1));
+            AddBinding(_exitDistance = new ValueBinding<int>(Group, "ExitDistance", -1));
+            AddBinding(_exitSnapped = new ValueBinding<bool>(Group, "ExitSnapped", false));
+            AddBinding(_maxExits = new ValueBinding<int>(Group, "MaxExits", 12));
+            AddBinding(_exitMaxDistance = new ValueBinding<int>(Group, "ExitMaxDistance", 200));
 
             AddBinding(new TriggerBinding(Group, "TogglePanel", TogglePanel));
             AddBinding(new TriggerBinding<bool>(Group, "SetPanelOpen", SetPanelOpen));
@@ -86,19 +96,37 @@ namespace MetroStudio
             if (_nextDepth.value != nextDepth) _nextDepth.Update(nextDepth);
             int angle = (int)System.Math.Round(BuilderState.AngleDeg);
             if (_angleDeg.value != angle) _angleDeg.Update(angle);
+            if (_exitCount.value != BuilderState.Exits.Count)
+                _exitCount.Update(BuilderState.Exits.Count);
+            if (_nextExitNumber.value != BuilderState.Exits.NextNumber)
+                _nextExitNumber.Update(BuilderState.Exits.NextNumber);
+            int exitDistance = BuilderState.GhostExitDistance < 0
+                ? -1
+                : (int)System.Math.Round(BuilderState.GhostExitDistance);
+            if (_exitDistance.value != exitDistance)
+                _exitDistance.Update(exitDistance);
+            if (_exitSnapped.value != BuilderState.GhostSnapped)
+                _exitSnapped.Update(BuilderState.GhostSnapped);
+            if (_maxExits.value != BuilderState.Exits.MaxExits)
+                _maxExits.Update(BuilderState.Exits.MaxExits);
+            int exitMax = (int)System.Math.Round(BuilderState.Exits.MaxDistance);
+            if (_exitMaxDistance.value != exitMax)
+                _exitMaxDistance.Update(exitMax);
             RefreshCanAdvance();
         }
 
         /// <summary>
         /// The placement tool owns input only while the overlay is
-        /// open on phase 1. Resolved lazily here (not in OnCreate) to
+        /// open on phase 1 or 2. Resolved lazily here (not in OnCreate) to
         /// avoid system-creation cycles.
         /// </summary>
         private void SyncToolActivation()
         {
             var tool = World.GetExistingSystemManaged<MetroStudioToolSystem>();
             if (tool == null) return;
-            if (BuilderState.PanelOpen && BuilderState.Phase == PhasePlatform)
+            if (BuilderState.PanelOpen
+                && (BuilderState.Phase == PhasePlatform
+                    || BuilderState.Phase == PhaseExit))
                 tool.Activate();
             else
                 tool.Deactivate();
@@ -152,6 +180,7 @@ namespace MetroStudio
         private void ResetPlan()
         {
             BuilderState.Plan.Clear();
+            BuilderState.Exits.Clear();
             BuilderState.AngleDeg = 0;
             _exitCount.Update(0);
             _phase.Update(PhasePlatform);

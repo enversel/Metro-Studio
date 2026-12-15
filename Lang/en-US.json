@@ -24,7 +24,7 @@
   "overlay.exits": "Exits: {0}",
   "overlay.minimumHint": "Place at least one platform and one exit.",
   "overlay.nextUnderground": "Placing: underground platform {0} ({1} m). Q/E rotate, click to place, right-click to undo.",
-  "overlay.nextSurface": "Placing: surface platform ({0}°). Q/E rotate, click to place, right-click to undo.",
+  "overlay.nextSurface": "Placing: surface platform ({0}°). Snaps to the road edge; Q/E rotate, click to place, right-click to undo.",
   "overlay.surfacePlaced": "Surface platform placed. Right-click to undo.",
   "overlay.undergroundFull": "Underground platforms full (4). Right-click to undo.",
   "settings.section": "Metro Studio",
@@ -50,5 +50,9 @@
   "settings.RotateLeftKey.desc": "Rotates the platform counter-clockwise while placing. Hold to keep rotating.",
   "settings.RotateRightKey.label": "Rotate platform right",
   "settings.RotateRightKey.desc": "Rotates the platform clockwise while placing. Hold to keep rotating.",
-  "overlay.reset": "Reset plan"
+  "overlay.reset": "Reset plan",
+  "overlay.nextExit": "Placing: exit {0} ({1} m to nearest platform{2}). Click to place, right-click to undo.",
+  "overlay.exitSnapped": ", sidewalk-snapped",
+  "overlay.exitTooFar": "Exit {0}: {1} m from nearest platform (max {2} m). Move closer.",
+  "overlay.exitsFull": "Exits full ({0}). Right-click to undo."
 }

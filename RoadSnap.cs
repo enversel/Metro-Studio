@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using Colossal.Collections;
+using Colossal.Mathematics;
+using Game.Common;
+using Game.Net;
+using Game.Prefabs;
+using Game.Tools;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace MetroStudio
+{
+    /// <summary>
+    /// Road-edge snapping for surface platforms and exits.
+    ///
+    /// Reads the game's net search tree around the cursor (bounded
+    /// query, never a whole-map scan) and finds the nearest road
+    /// curb curve (EdgeGeometry left/right). The snapped centre sits
+    /// outside the curb by half the footprint width, so the footprint
+    /// edge touches the sidewalk/road boundary, and the heading runs
+    /// parallel to the curb tangent. Pedestrian-only paths carry no
+    /// Road component, so exits snap to road sidewalks; a dedicated
+    /// pedestrian-road snap can be added once its prefab layer is
+    /// identified in game.
+    /// </summary>
+    internal sealed class RoadSnap
+    {
+        private readonly EntityManager _em;
+        private readonly global::Game.Net.SearchSystem _netSearch;
+        private readonly HashSet<Entity> _seen = new HashSet<Entity>();
+
+        public RoadSnap(EntityManager em, World world)
+        {
+            _em = em;
+            _netSearch = world.GetOrCreateSystemManaged<global::Game.Net.SearchSystem>();
+        }
+
+        private struct EntityIterator : INativeQuadTreeIterator<Entity, QuadTreeBoundsXZ>
+        {
+            public Bounds2 Bounds;
+            public NativeList<Entity> Results;
+            public bool Intersect(QuadTreeBoundsXZ bounds)
+                => MathUtils.Intersect(bounds.m_Bounds.xz, Bounds);
+            public void Iterate(QuadTreeBoundsXZ bounds, Entity e)
+            {
+                if (MathUtils.Intersect(bounds.m_Bounds.xz, Bounds))
+                    Results.Add(e);
+            }
+        }
+
+        /// <summary>
+        /// Try to snap a footprint of the given width to the nearest
+        /// curb within <paramref name="maxCurbDistance"/> metres of
+        /// the cursor. On success, centre/angleDeg describe the
+        /// snapped placement (parallel to the curb, edge touching it,
+        /// on the cursor's side of the road).
+        /// </summary>
+        public bool TrySnap(float3 cursor, float footprintWidth,
+            float maxCurbDistance, out float3 centre, out double angleDeg)
+        {
+            centre = cursor;
+            angleDeg = 0;
+            if (_netSearch == null) return false;
+
+            float radius = maxCurbDistance + 40f;
+            var tree = _netSearch.GetNetSearchTree(true, out var deps);
+            deps.Complete();
+            var results = new NativeList<Entity>(16, Allocator.Temp);
+            try
+            {
+                var it = new EntityIterator
+                {
+                    Bounds = new Bounds2(cursor.xz - radius, cursor.xz + radius),
+                    Results = results,
+                };
+                tree.Iterate(ref it);
+                _seen.Clear();
+
+                float bestDist = maxCurbDistance;
+                bool found = false;
+                float3 bestCentre = cursor;
+                double bestAngle = 0;
+
+                for (int i = 0; i < results.Length; i++)
+                {
+                    var e = results[i];
+                    if (!_seen.Add(e)) continue;
+                    if (!_em.HasComponent<Edge>(e)
+                        || !_em.HasComponent<Road>(e)
+                        || _em.HasComponent<Owner>(e)
+                        || _em.HasComponent<Temp>(e)
+                        || _em.HasComponent<Deleted>(e)
+                        || !_em.HasComponent<EdgeGeometry>(e)) continue;
+                    if (IsTunnel(e)) continue;
+
+                    var g = _em.GetComponentData<EdgeGeometry>(e);
+                    Consider(g.m_Start.m_Left, cursor, footprintWidth,
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle);
+                    Consider(g.m_Start.m_Right, cursor, footprintWidth,
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle);
+                    Consider(g.m_End.m_Left, cursor, footprintWidth,
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle);
+                    Consider(g.m_End.m_Right, cursor, footprintWidth,
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle);
+                }
+
+                if (!found) return false;
+                centre = bestCentre;
+                angleDeg = bestAngle;
+                return true;
+            }
+            finally
+            {
+                results.Dispose();
+            }
+        }
+
+        private bool IsTunnel(Entity edge)
+        {
+            if (!_em.HasComponent<Composition>(edge)) return false;
+            var comp = _em.GetComponentData<Composition>(edge).m_Edge;
+            if (comp == Entity.Null
+                || !_em.HasComponent<NetCompositionData>(comp)) return false;
+            var flags = _em.GetComponentData<NetCompositionData>(comp).m_Flags;
+            return (flags.m_General
+                    & (CompositionFlags.General.Tunnel
+                       | CompositionFlags.General.Elevated)) != 0;
+        }
+
+        private static void Consider(Bezier4x3 curve, float3 cursor,
+            float footprintWidth, ref float bestDist, ref bool found,
+            ref float3 bestCentre, ref double bestAngle)
+        {
+            if (!math.all(math.isfinite(curve.a))
+                || !math.all(math.isfinite(curve.d))
+                || math.distancesq(curve.a.xz, curve.d.xz) < 0.01f) return;
+            float dist = MathUtils.Distance(curve.xz, cursor.xz, out float t);
+            if (dist >= bestDist) return;
+
+            float3 curbPoint = MathUtils.Position(curve, t);
+            float2 tangent = math.normalizesafe(MathUtils.Tangent(curve, t).xz);
+            if (math.lengthsq(tangent) < 0.5f) return;
+
+            // Outward normal: the side the cursor is on, so the
+            // footprint lands beside the road, not on top of it.
+            var normal = new float2(-tangent.y, tangent.x);
+            float2 toCursor = cursor.xz - curbPoint.xz;
+            if (math.dot(normal, toCursor) < 0) normal = -normal;
+
+            float2 centreXZ = curbPoint.xz + normal * (footprintWidth * 0.5f);
+            bestDist = dist;
+            found = true;
+            bestCentre = new float3(centreXZ.x, curbPoint.y, centreXZ.y);
+            // Heading convention: 0 deg = +X, along = (cos, -sin) in xz.
+            bestAngle = Core.PlatformPlan.NormalizeAngle(
+                -Math.Atan2(tangent.y, tangent.x) * 180.0 / Math.PI);
+        }
+    }
+}

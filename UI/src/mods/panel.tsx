@@ -4,6 +4,11 @@ import {
   angleDeg$,
   canAdvance$,
   exitCount$,
+  exitDistance$,
+  exitMaxDistance$,
+  exitSnapped$,
+  maxExits$,
+  nextExitNumber$,
   hasSurface$,
   nextDepth$,
   nextPhase,
@@ -47,6 +52,11 @@ export const MetroStudioPanel = () => {
   const hasSurface = useValue(hasSurface$);
   const nextDepth = useValue(nextDepth$);
   const angle = useValue(angleDeg$);
+  const nextExit = useValue(nextExitNumber$);
+  const exitDistance = useValue(exitDistance$);
+  const exitSnapped = useValue(exitSnapped$);
+  const maxExits = useValue(maxExits$);
+  const exitMaxDistance = useValue(exitMaxDistance$);
 
   // Draggable window: position in px, kept in state so it survives
   // close/reopen. Default: upper right, clear of the toolbar.
@@ -198,6 +208,16 @@ export const MetroStudioPanel = () => {
             : underground >= 4
               ? t("overlay.undergroundFull", "Underground platforms full (4). Right-click to undo.")
               : t("overlay.nextUnderground", "Placing: underground platform {0} ({1} m). Q/E rotate, click to place, right-click to undo.", underground + 1, nextDepth)}
+        </div>
+      )}
+
+      {phase === 2 && (
+        <div className={styles.hint}>
+          {exits >= maxExits
+            ? t("overlay.exitsFull", "Exits full ({0}). Right-click to undo.", maxExits)
+            : exitDistance > exitMaxDistance
+              ? t("overlay.exitTooFar", "Exit {0}: {1} m from nearest platform (max {2} m). Move closer.", nextExit, exitDistance, exitMaxDistance)
+              : t("overlay.nextExit", "Placing: exit {0} ({1} m to nearest platform{2}). Click to place, right-click to undo.", nextExit, Math.max(0, exitDistance), exitSnapped ? t("overlay.exitSnapped", ", sidewalk-snapped") : "")}
         </div>
       )}
 

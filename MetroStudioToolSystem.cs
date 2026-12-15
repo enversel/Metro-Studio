@@ -12,14 +12,17 @@ using UnityEngine.Scripting;
 namespace MetroStudio
 {
     /// <summary>
-    /// Phase-1 platform placement tool (docs/DESIGN.md §2.2, §2.6).
+    /// Placement tool for phase 1 (platforms) and phase 2 (exits).
     ///
-    /// Active only while the overlay is open on phase 1; the UI system
-    /// activates/deactivates it. Left click places a platform record at
-    /// the terrain hit, right click undoes the last one, Q/E rotate the
-    /// heading by the configured step. Underground/surface comes from
-    /// the overlay toggle. Depths and limits live in the pure core
-    /// (Core/PlatformPlan.cs); this system only translates input.
+    /// Active only while the overlay is open on phase 1 or 2; the UI
+    /// system activates/deactivates it. Left click places a record,
+    /// right click undoes the last one of the current phase, Q/E
+    /// rotate the heading by the configured step. Surface platforms
+    /// snap their edge to the nearest road curb and exits snap
+    /// parallel to the sidewalk (RoadSnap); pressing Q/E while
+    /// snapped breaks the snap until the cursor moves away.
+    /// Depths/limits live in the pure core; this system only
+    /// translates input.
     ///
     /// No entities are created yet: placed platforms are records drawn
     /// by MetroStudioOverlaySystem as footprint markers. Spawning the
@@ -41,6 +44,16 @@ namespace MetroStudio
         private double _nextLeftRepeat;
         private double _nextRightRepeat;
         private const double RepeatIntervalSeconds = 0.12;
+
+        private RoadSnap _snap;
+        // Q/E while snapped suppresses snapping near that spot, so a
+        // forced rotation is not immediately overridden.
+        private bool _snapSuppressed;
+        private float _suppressX;
+        private float _suppressZ;
+        private const float SnapSuppressRadius = 10f;
+        private const float SurfaceSnapDistance = 36f;
+        private const float ExitSnapDistance = 28f;
 
         private ProxyAction RotateAction(bool left)
         {
@@ -132,7 +145,8 @@ namespace MetroStudio
             try
             {
                 if (!BuilderState.PanelOpen
-                    || BuilderState.Phase != MetroStudioUISystem.PhasePlatform)
+                    || (BuilderState.Phase != MetroStudioUISystem.PhasePlatform
+                        && BuilderState.Phase != MetroStudioUISystem.PhaseExit))
                 {
                     BuilderState.CursorValid = false;
                     return inputDeps;
@@ -177,10 +191,27 @@ namespace MetroStudio
             // First press rotates immediately; holding repeats every
             // 0.12 s. Bindings are rebindable in the options page;
             // raw Q/E is only a fallback if the action is missing.
+            bool rotated = false;
             if (RotateHeld(true, ref _nextLeftRepeat, now))
+            {
                 BuilderState.AngleDeg = PlatformPlan.Rotate(BuilderState.AngleDeg, -1, step);
+                rotated = true;
+            }
             if (RotateHeld(false, ref _nextRightRepeat, now))
+            {
                 BuilderState.AngleDeg = PlatformPlan.Rotate(BuilderState.AngleDeg, +1, step);
+                rotated = true;
+            }
+            if (rotated && BuilderState.GhostSnapped)
+            {
+                // Forced rotation breaks the road snap here; moving
+                // the cursor away re-arms it (see UpdateGhost).
+                _snapSuppressed = true;
+                _suppressX = BuilderState.CursorX;
+                _suppressZ = BuilderState.CursorZ;
+                BuilderState.AngleDeg = PlatformPlan.Rotate(
+                    BuilderState.GhostAngleDeg, 0, step);
+            }
         }
 
         private bool RotateHeld(bool left, ref double nextRepeat, double now)
@@ -227,6 +258,7 @@ namespace MetroStudio
                 BuilderState.CursorX = hit.m_HitPosition.x;
                 BuilderState.CursorY = hit.m_HitPosition.y;
                 BuilderState.CursorZ = hit.m_HitPosition.z;
+                UpdateGhost(hit.m_HitPosition);
             }
 
             var mouse = Mouse.current;
@@ -242,27 +274,121 @@ namespace MetroStudio
 
             if (leftPressed && hasHit)
             {
-                var placed = BuilderState.Plan.TryAdd(
-                    BuilderState.SurfaceMode,
-                    hit.m_HitPosition.x, hit.m_HitPosition.z,
-                    hit.m_HitPosition.y, BuilderState.AngleDeg);
-                if (placed != null)
-                    Mod.log.Info(placed.Surface
-                        ? $"Metro Studio: surface platform placed at {placed.Centre}, {placed.AngleDeg:F0}°."
-                        : $"Metro Studio: underground platform {placed.UndergroundIndex} placed at {placed.Centre}, {placed.AngleDeg:F0}°, depth {placed.Depth:F0} m.");
+                if (BuilderState.Phase == MetroStudioUISystem.PhaseExit)
+                    PlaceExit();
                 else
-                    Mod.log.Info(BuilderState.SurfaceMode
-                        ? "Metro Studio: surface platform already placed (right-click to undo)."
-                        : "Metro Studio: underground platform limit reached (right-click to undo).");
+                    PlacePlatform();
             }
             else if (rightPressed)
             {
-                var removed = BuilderState.Plan.UndoLast();
-                if (removed != null)
-                    Mod.log.Info(removed.Surface
-                        ? "Metro Studio: surface platform removed."
-                        : $"Metro Studio: underground platform {removed.UndergroundIndex} removed.");
+                if (BuilderState.Phase == MetroStudioUISystem.PhaseExit)
+                {
+                    var removedExit = BuilderState.Exits.UndoLast();
+                    if (removedExit != null)
+                        Mod.log.Info($"Metro Studio: exit {removedExit.Number} removed.");
+                }
+                else
+                {
+                    var removed = BuilderState.Plan.UndoLast();
+                    if (removed != null)
+                        Mod.log.Info(removed.Surface
+                            ? "Metro Studio: surface platform removed."
+                            : $"Metro Studio: underground platform {removed.UndergroundIndex} removed.");
+                }
             }
+        }
+
+        /// <summary>
+        /// Ghost = where the next record would land. Surface platform
+        /// and exits try the road-edge snap first; underground
+        /// platforms and unsnapped placements follow the cursor and
+        /// the Q/E heading.
+        /// </summary>
+        private void UpdateGhost(Unity.Mathematics.float3 cursor)
+        {
+            BuilderState.GhostX = cursor.x;
+            BuilderState.GhostY = cursor.y;
+            BuilderState.GhostZ = cursor.z;
+            BuilderState.GhostAngleDeg = BuilderState.AngleDeg;
+            BuilderState.GhostSnapped = false;
+            BuilderState.GhostExitDistance = -1;
+
+            if (_snapSuppressed)
+            {
+                float dx = cursor.x - _suppressX;
+                float dz = cursor.z - _suppressZ;
+                if (dx * dx + dz * dz > SnapSuppressRadius * SnapSuppressRadius)
+                    _snapSuppressed = false;
+            }
+
+            bool wantsSnap = !_snapSuppressed
+                && (BuilderState.Phase == MetroStudioUISystem.PhaseExit
+                    || BuilderState.SurfaceMode);
+            if (wantsSnap)
+            {
+                _snap ??= new RoadSnap(EntityManager, World);
+                float width = BuilderState.Phase == MetroStudioUISystem.PhaseExit
+                    ? (float)ExitRecord.Width
+                    : MetroStudioOverlaySystem.SurfacePlatformWidth;
+                float maxDist = BuilderState.Phase == MetroStudioUISystem.PhaseExit
+                    ? ExitSnapDistance
+                    : SurfaceSnapDistance;
+                if (_snap.TrySnap(cursor, width, maxDist,
+                        out var centre, out double angle))
+                {
+                    BuilderState.GhostX = centre.x;
+                    BuilderState.GhostY = cursor.y;
+                    BuilderState.GhostZ = centre.z;
+                    BuilderState.GhostAngleDeg = angle;
+                    BuilderState.GhostSnapped = true;
+                }
+            }
+
+            if (BuilderState.Phase == MetroStudioUISystem.PhaseExit)
+            {
+                double d = ExitPlan.NearestPlatformDistance(
+                    BuilderState.GhostX, BuilderState.GhostZ, BuilderState.Plan,
+                    MetroStudioOverlaySystem.UndergroundPlatformLength,
+                    MetroStudioOverlaySystem.UndergroundPlatformWidth,
+                    MetroStudioOverlaySystem.SurfacePlatformLength,
+                    MetroStudioOverlaySystem.SurfacePlatformWidth,
+                    out _);
+                BuilderState.GhostExitDistance =
+                    double.IsInfinity(d) ? -1 : d;
+            }
+        }
+
+        private void PlacePlatform()
+        {
+            var placed = BuilderState.Plan.TryAdd(
+                BuilderState.SurfaceMode,
+                BuilderState.GhostX, BuilderState.GhostZ,
+                BuilderState.GhostY, BuilderState.GhostAngleDeg);
+            if (placed != null)
+                Mod.log.Info(placed.Surface
+                    ? $"Metro Studio: surface platform placed at {placed.Centre}, {placed.AngleDeg:F0}°{(BuilderState.GhostSnapped ? " (road-snapped)" : "")}."
+                    : $"Metro Studio: underground platform {placed.UndergroundIndex} placed at {placed.Centre}, {placed.AngleDeg:F0}°, depth {placed.Depth:F0} m.");
+            else
+                Mod.log.Info(BuilderState.SurfaceMode
+                    ? "Metro Studio: surface platform already placed (right-click to undo)."
+                    : "Metro Studio: underground platform limit reached (right-click to undo).");
+        }
+
+        private void PlaceExit()
+        {
+            double distance = BuilderState.GhostExitDistance < 0
+                ? double.PositiveInfinity
+                : BuilderState.GhostExitDistance;
+            var placed = BuilderState.Exits.TryAdd(
+                BuilderState.GhostX, BuilderState.GhostZ,
+                BuilderState.GhostY, BuilderState.GhostAngleDeg,
+                BuilderState.GhostSnapped, distance);
+            if (placed != null)
+                Mod.log.Info($"Metro Studio: exit {placed.Number} placed at {placed.Centre}, {placed.AngleDeg:F0}°{(placed.Snapped ? " (sidewalk-snapped)" : "")}, {distance:F0} m from nearest platform.");
+            else if (BuilderState.Exits.IsFull)
+                Mod.log.Info($"Metro Studio: exit limit reached ({BuilderState.Exits.MaxExits}). Right-click to undo.");
+            else
+                Mod.log.Info($"Metro Studio: exit too far from nearest platform ({distance:F0} m > {BuilderState.Exits.MaxDistance:F0} m).");
         }
 
         private static bool IsFinite(Unity.Mathematics.float3 v)

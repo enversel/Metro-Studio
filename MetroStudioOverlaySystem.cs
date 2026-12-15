@@ -41,6 +41,11 @@ namespace MetroStudio
         private static readonly Color Cuboid = new Color(0.45f, 0.85f, 1f, 0.95f);
         private static readonly Color CuboidGhost = new Color(0.45f, 0.85f, 1f, 0.55f);
         private static readonly Color DropLine = new Color(0.45f, 0.85f, 1f, 0.35f);
+        // Temporary entrance (phase 2): warm yellow so exits read
+        // apart from platforms; red ghost when placement is blocked.
+        private static readonly Color ExitColor = new Color(1f, 0.8f, 0.25f, 0.95f);
+        private static readonly Color ExitGhost = new Color(1f, 0.85f, 0.4f, 0.8f);
+        private static readonly Color ConnectLine = new Color(1f, 0.8f, 0.25f, 0.55f);
         internal const float PlatformHeight = 8f;
 
         private OverlayRenderSystem _overlay;
@@ -109,8 +114,8 @@ namespace MetroStudio
                 {
                     bool canAdd = BuilderState.Plan.CanAdd(BuilderState.SurfaceMode);
                     DrawFootprint(buffer, w,
-                        new float3(BuilderState.CursorX, BuilderState.CursorY + 0.5f, BuilderState.CursorZ),
-                        (float)BuilderState.AngleDeg,
+                        new float3(BuilderState.GhostX, BuilderState.GhostY + 0.5f, BuilderState.GhostZ),
+                        (float)BuilderState.GhostAngleDeg,
                         canAdd ? GhostOk : GhostFull,
                         dashed: false,
                         length: BuilderState.SurfaceMode
@@ -121,17 +126,129 @@ namespace MetroStudio
                             : UndergroundPlatformWidth);
                     if (!BuilderState.SurfaceMode)
                         DrawCuboid(buffer, w,
-                            new float3(BuilderState.CursorX, BuilderState.CursorY, BuilderState.CursorZ),
-                            (float)BuilderState.AngleDeg,
+                            new float3(BuilderState.GhostX, BuilderState.GhostY, BuilderState.GhostZ),
+                            (float)BuilderState.GhostAngleDeg,
                             (float)BuilderState.Plan.NextUndergroundDepth,
                             canAdd ? CuboidGhost : GhostFull);
                 }
+                DrawExits(buffer, w);
                 DrawFilledCuboids();
             }
             catch (Exception e)
             {
                 if (_errorCount++ < 10)
                     Mod.log.Error(e, "Metro Studio: overlay failed");
+            }
+        }
+
+
+        /// <summary>
+        /// Phase-2 exits: temporary entrance footprint (16 x 8 m
+        /// stair box outline) with its number drawn as ground-plane
+        /// digit strokes, a dashed preview line to the nearest
+        /// platform, and the cursor ghost (red when the exit limit
+        /// or the max-distance rule blocks placement).
+        /// </summary>
+        private static void DrawExits(OverlayRenderSystem.Buffer buffer, float w)
+        {
+            foreach (var e in BuilderState.Exits.Exits)
+            {
+                var centre = new float3((float)e.X, (float)e.GroundY + 0.6f, (float)e.Z);
+                DrawFootprint(buffer, w, centre, (float)e.AngleDeg, ExitColor,
+                    dashed: false,
+                    length: (float)Core.ExitRecord.Length,
+                    width: (float)Core.ExitRecord.Width);
+                DrawNumber(buffer, w, centre, (float)e.AngleDeg, e.Number, ExitColor);
+                DrawConnection(buffer, w, centre, ExitColor);
+            }
+
+            if (BuilderState.Phase != MetroStudioUISystem.PhaseExit
+                || !BuilderState.CursorValid) return;
+
+            double distance = BuilderState.GhostExitDistance;
+            bool canPlace = BuilderState.Exits.CanAdd(
+                distance < 0 ? double.PositiveInfinity : distance);
+            var ghostCentre = new float3(
+                BuilderState.GhostX, BuilderState.GhostY + 0.6f, BuilderState.GhostZ);
+            var color = canPlace ? ExitGhost : GhostFull;
+            DrawFootprint(buffer, w, ghostCentre,
+                (float)BuilderState.GhostAngleDeg, color,
+                dashed: !BuilderState.GhostSnapped,
+                length: (float)Core.ExitRecord.Length,
+                width: (float)Core.ExitRecord.Width);
+            DrawNumber(buffer, w, ghostCentre,
+                (float)BuilderState.GhostAngleDeg,
+                BuilderState.Exits.NextNumber, color);
+            DrawConnection(buffer, w, ghostCentre,
+                canPlace ? ConnectLine : GhostFull);
+        }
+
+        private static void DrawConnection(
+            OverlayRenderSystem.Buffer buffer, float w,
+            float3 exitCentre, Color color)
+        {
+            double d = Core.ExitPlan.NearestPlatformDistance(
+                exitCentre.x, exitCentre.z, BuilderState.Plan,
+                UndergroundPlatformLength, UndergroundPlatformWidth,
+                SurfacePlatformLength, SurfacePlatformWidth,
+                out var nearest);
+            if (nearest == null || double.IsInfinity(d)) return;
+            var target = new float3((float)nearest.X,
+                (float)nearest.GroundY + 0.6f, (float)nearest.Z);
+            buffer.DrawDashedLine(color,
+                new Line3.Segment(exitCentre, target), w * 0.8f, w * 4f, w * 3f);
+        }
+
+        // Seven-segment style digit strokes on the ground plane,
+        // aligned with the exit heading. The overlay buffer has no
+        // text primitive; this keeps exit numbers readable in world.
+        private static readonly int[] DigitSegments =
+        {
+            0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F,
+        };
+
+        private static void DrawNumber(
+            OverlayRenderSystem.Buffer buffer, float w,
+            float3 centre, float angleDeg, int number, Color color)
+        {
+            string text = number.ToString();
+            float rad = math.radians(angleDeg);
+            var along = new float3(math.cos(rad), 0f, -math.sin(rad));
+            var across = new float3(math.sin(rad), 0f, math.cos(rad));
+            const float digitW = 2.2f, digitH = 3.6f, gap = 0.8f;
+            float total = text.Length * digitW + (text.Length - 1) * gap;
+            float start = -total * 0.5f;
+            // Sit above the footprint so digits float over the box.
+            var origin = centre + new float3(0f, 2.5f, 0f);
+            for (int i = 0; i < text.Length; i++)
+            {
+                int digit = text[i] - '0';
+                if (digit < 0 || digit > 9) continue;
+                float x0 = start + i * (digitW + gap);
+                int seg = DigitSegments[digit];
+                // Segment endpoints in (along, across) digit space:
+                // a top, b upper-right, c lower-right, d bottom,
+                // e lower-left, f upper-left, g middle.
+                float hw = digitW * 0.5f, hh = digitH * 0.5f;
+                var pts = new[]
+                {
+                    new float2(-hw, hh), new float2(hw, hh),
+                    new float2(hw, 0f), new float2(hw, -hh),
+                    new float2(-hw, -hh), new float2(-hw, 0f),
+                };
+                var lines = new[]
+                {
+                    (0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (5, 2),
+                };
+                for (int k = 0; k < 7; k++)
+                {
+                    if ((seg & (1 << k)) == 0) continue;
+                    var a = pts[lines[k].Item1];
+                    var b = pts[lines[k].Item2];
+                    float3 pa = origin + along * (x0 + hw + a.x) + across * a.y;
+                    float3 pb = origin + along * (x0 + hw + b.x) + across * b.y;
+                    buffer.DrawLine(color, new Line3.Segment(pa, pb), w * 1.4f);
+                }
             }
         }
 
@@ -233,8 +350,8 @@ namespace MetroStudio
             if (BuilderState.Phase == MetroStudioUISystem.PhasePlatform
                 && BuilderState.CursorValid && !BuilderState.SurfaceMode)
             {
-                ghost.Add((new float3(BuilderState.CursorX, BuilderState.CursorY, BuilderState.CursorZ),
-                    (float)BuilderState.AngleDeg,
+                ghost.Add((new float3(BuilderState.GhostX, BuilderState.GhostY, BuilderState.GhostZ),
+                    (float)BuilderState.GhostAngleDeg,
                     (float)BuilderState.Plan.NextUndergroundDepth));
                 if (!BuilderState.Plan.CanAdd(false))
                     ghostColor = new Color(1f, 0.35f, 0.3f, 0.35f);

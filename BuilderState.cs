@@ -18,14 +18,28 @@ namespace MetroStudio
         /// <summary>Placed platforms (phase 1 records; entities come later).</summary>
         public static readonly PlatformPlan Plan = new PlatformPlan();
 
+        /// <summary>Placed exits (phase 2 records; entities come later).</summary>
+        public static readonly ExitPlan Exits = new ExitPlan();
+
         /// <summary>Heading for the next platform, degrees (Q/E).</summary>
         public static double AngleDeg;
 
         // Cursor preview, written by the tool each frame it runs.
+        // Cursor* is the raw terrain hit; Ghost* is where the next
+        // platform/exit would actually land after road-edge snapping.
         public static bool CursorValid;
         public static float CursorX;
         public static float CursorY;
         public static float CursorZ;
+        public static float GhostX;
+        public static float GhostY;
+        public static float GhostZ;
+        public static double GhostAngleDeg;
+        public static bool GhostSnapped;
+
+        /// <summary>Phase 2: ghost exit distance to nearest platform
+        /// footprint edge, metres; -1 when no platform exists.</summary>
+        public static double GhostExitDistance = -1;
 
         /// <summary>Sync depth options into the plan (cheap, idempotent).</summary>
         public static void SyncSettings()
@@ -34,6 +48,7 @@ namespace MetroStudio
             if (s == null) return;
             if (Plan.DepthStart != s.DepthStart || Plan.DepthStep != System.Math.Abs(s.DepthStep))
                 Plan.SetDepthParams(s.DepthStart, s.DepthStep);
+            Exits.SetLimits(s.MaxExits, s.ExitMaxDistance);
         }
     }
 }
