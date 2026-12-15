@@ -1,0 +1,416 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using Colossal.Mathematics;
+using Game.Common;
+using Game.Net;
+using Game.Prefabs;
+using Game.Tools;
+using MetroStudio.Core;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace MetroStudio
+{
+    /// <summary>
+    /// Phase-4 confirm/build, as a partial of the placement tool
+    /// because only the active tool's applyMode can apply temporaries.
+    ///
+    /// Flow (frame-stepped): emit CreationDefinitions for platforms,
+    /// exits and pedestrian-path net courses -> wait for the game to
+    /// materialise Temp entities -> tag them as station members ->
+    /// applyMode = Apply for one frame -> count survivors, write the
+    /// receipt entity, report.
+    ///
+    /// Prefabs (survey 2026-12-15): underground platform
+    /// SubwayStation03 (track + invisible pedestrian paths inside),
+    /// surface platform SubwayStation02, exit SubwayStation01 for now
+    /// (its internal track/stop markers ride along; the pruned clone
+    /// is the next step), connections Invisible Pedestrian Path.
+    /// Anarchy is a hard dependency, so overlap errors are logged but
+    /// do not block Apply in this first version.
+    /// </summary>
+    public sealed partial class MetroStudioToolSystem
+    {
+        private enum BuildStep { Idle, Materializing, Applying, Settling }
+
+        private BuildStep _buildStep = BuildStep.Idle;
+        private int _buildFrame;
+        private int _groupId;
+        private readonly List<Entity> _definitions = new List<Entity>();
+        private readonly Dictionary<string, Entity> _prefabCache =
+            new Dictionary<string, Entity>();
+        private EntityQuery _tempQuery;
+        private bool _tempQueryReady;
+
+        private const float PedPieceLength = 40f;
+        // Walking level inside SubwayStation03 relative to its origin:
+        // pedestrian sub-nets sit at y -3.95..0.85, track at y 0.
+        private const float PlatformWalkOffset = -3.95f;
+        // Bottom of SubwayStation01's internal pedestrian slope.
+        private const float ExitWalkOffset = -6.3f;
+
+        /// <summary>Called from OnUpdate while panel open on phase 3/4.</summary>
+        private void UpdateBuild()
+        {
+            int frame = UnityEngine.Time.frameCount;
+            switch (_buildStep)
+            {
+                case BuildStep.Idle:
+                    applyMode = ApplyMode.None;
+                    if (BuilderState.BuildRequested)
+                    {
+                        BuilderState.BuildRequested = false;
+                        StartBuild(frame);
+                    }
+                    break;
+                case BuildStep.Materializing:
+                    applyMode = ApplyMode.None;
+                    if (frame - _buildFrame >= 6)
+                    {
+                        int tagged = TagTemporaries();
+                        Mod.log.Info($"Metro Studio: build group {_groupId}, "
+                            + $"{tagged} temporaries tagged, allowApply={GetAllowApply()}.");
+                        _buildStep = BuildStep.Applying;
+                        _buildFrame = frame;
+                    }
+                    break;
+                case BuildStep.Applying:
+                    applyMode = ApplyMode.Apply;
+                    _buildStep = BuildStep.Settling;
+                    _buildFrame = frame;
+                    break;
+                case BuildStep.Settling:
+                    applyMode = ApplyMode.None;
+                    if (frame - _buildFrame >= 12)
+                        FinishBuild();
+                    break;
+            }
+        }
+
+        private void StartBuild(int frame)
+        {
+            var station = BuilderState.Station;
+            if (!station.IsValid)
+            {
+                BuilderState.BuildStatus = "invalid";
+                Mod.log.Warn("Metro Studio: build refused, plan invalid.");
+                return;
+            }
+            _groupId = (int)(DateTime.UtcNow.Ticks & 0x7fffffff);
+            _definitions.Clear();
+            BuilderState.Building = true;
+            BuilderState.BuildDone = false;
+            BuilderState.BuildStatus = "building";
+
+            int objects = 0, nets = 0;
+            foreach (var p in BuilderState.Plan.Platforms)
+            {
+                string name = p.Surface ? "SubwayStation02" : "SubwayStation03";
+                var prefab = FindPrefab(name);
+                if (prefab == Entity.Null) continue;
+                var pos = new float3((float)p.X,
+                    (float)(p.GroundY + p.Depth), (float)p.Z);
+                EmitObject(prefab, pos, (float)p.AngleDeg, (float)p.Depth);
+                objects++;
+            }
+            foreach (var e in BuilderState.Exits.Exits)
+            {
+                var prefab = FindPrefab("SubwayStation01");
+                if (prefab == Entity.Null) continue;
+                EmitObject(prefab,
+                    new float3((float)e.X, (float)e.GroundY, (float)e.Z),
+                    (float)e.AngleDeg, 0f);
+                objects++;
+            }
+
+            var path = FindPrefab("Invisible Pedestrian Path");
+            if (path != Entity.Null)
+            {
+                nets += EmitConnections(path, station);
+            }
+            else
+            {
+                Mod.log.Warn("Metro Studio: Invisible Pedestrian Path prefab not found; "
+                    + "station built without pedestrian connections.");
+            }
+
+            Mod.log.Info($"Metro Studio: build emitted {objects} objects, "
+                + $"{nets} pedestrian segments (group {_groupId}).");
+            _buildStep = BuildStep.Materializing;
+            _buildFrame = frame;
+        }
+
+        /// <summary>
+        /// Exit -> nearest platform, and platform -> shaft -> platform
+        /// (only when 2+ platforms: a single platform needs no shaft).
+        /// Each link is a straight sloped course split into pieces.
+        /// </summary>
+        private int EmitConnections(Entity path, StationPlan station)
+        {
+            int count = 0;
+            var platforms = BuilderState.Plan.Platforms;
+
+            foreach (var e in BuilderState.Exits.Exits)
+            {
+                if (!station.ExitPlatform.TryGetValue(e.Number, out int idx)
+                    || idx < 0 || idx >= platforms.Count) continue;
+                var p = platforms[idx];
+                var from = new float3((float)e.X,
+                    (float)e.GroundY + ExitWalkOffset, (float)e.Z);
+                var to = PlatformWalkPoint(p);
+                count += EmitPath(path, from, to);
+            }
+
+            if (platforms.Count >= 2 && station.HasShaft)
+            {
+                foreach (var p in platforms)
+                {
+                    var shaftPoint = new float3((float)station.Shaft.X,
+                        (float)(p.GroundY + p.Depth) + PlatformWalkOffset,
+                        (float)station.Shaft.Z);
+                    count += EmitPath(path, PlatformWalkPoint(p), shaftPoint);
+                }
+            }
+            return count;
+        }
+
+        private static float3 PlatformWalkPoint(PlatformRecord p)
+            => new float3((float)p.X,
+                (float)(p.GroundY + p.Depth) + PlatformWalkOffset,
+                (float)p.Z);
+
+        private void EmitObject(Entity prefab, float3 position,
+            float angleDeg, float elevation)
+        {
+            var rotation = quaternion.RotateY(math.radians(angleDeg));
+            var def = EntityManager.CreateEntity();
+            _definitions.Add(def);
+            EntityManager.AddComponentData(def, new CreationDefinition
+            {
+                m_Prefab = prefab,
+                m_RandomSeed = _groupId,
+            });
+            EntityManager.AddComponent<Updated>(def);
+            EntityManager.AddComponentData(def, new ObjectDefinition
+            {
+                m_Position = position,
+                m_LocalPosition = position,
+                m_Rotation = rotation,
+                m_LocalRotation = rotation,
+                m_Scale = new float3(1f),
+                m_Intensity = 1f,
+                m_Age = 0.425f,
+                m_Probability = 100,
+                m_PrefabSubIndex = -1,
+                m_ParentMesh = -1,
+                m_Elevation = elevation,
+            });
+        }
+
+        /// <summary>Straight pedestrian course, split so no piece is long.</summary>
+        private int EmitPath(Entity prefab, float3 from, float3 to)
+        {
+            float length = math.distance(from, to);
+            if (length < 2f) return 0;
+            int pieces = Math.Max(1, (int)Math.Ceiling(length / PedPieceLength));
+            for (int i = 0; i < pieces; i++)
+            {
+                float3 a = math.lerp(from, to, (float)i / pieces);
+                float3 b = math.lerp(from, to, (float)(i + 1) / pieces);
+                EmitPathPiece(prefab, a, b);
+            }
+            return pieces;
+        }
+
+        private void EmitPathPiece(Entity prefab, float3 a, float3 b)
+        {
+            var curve = new Bezier4x3(a,
+                math.lerp(a, b, 1f / 3f), math.lerp(a, b, 2f / 3f), b);
+            var def = EntityManager.CreateEntity();
+            _definitions.Add(def);
+            EntityManager.AddComponentData(def, new CreationDefinition
+            {
+                m_Prefab = prefab,
+                m_RandomSeed = _groupId,
+            });
+            EntityManager.AddComponent<Updated>(def);
+            // Underground pieces are tunnel composition so the game
+            // does not re-fit them to the terrain.
+            bool underground = a.y < -1f && b.y < -1f;
+            if (underground)
+                EntityManager.AddComponentData(def, new Upgraded
+                {
+                    m_Flags = new CompositionFlags
+                    {
+                        m_General = CompositionFlags.General.Tunnel,
+                    },
+                });
+            EntityManager.AddComponentData(def, new NetCourse
+            {
+                m_Curve = curve,
+                m_Length = MathUtils.Length(curve),
+                m_FixedIndex = -1,
+                m_Elevation = float2.zero,
+                m_StartPosition = CourseEnd(a, b - a, 0f, CoursePosFlags.IsFirst),
+                m_EndPosition = CourseEnd(b, a - b, 1f, CoursePosFlags.IsLast),
+            });
+        }
+
+        private static CoursePos CourseEnd(
+            float3 position, float3 tangent, float delta, CoursePosFlags flags)
+            => new CoursePos
+            {
+                m_Entity = Entity.Null,
+                m_Position = position,
+                m_Rotation = NetUtils.GetNodeRotation(tangent),
+                m_CourseDelta = delta,
+                m_Elevation = float2.zero,
+                m_Flags = flags,
+                m_ParentMesh = -1,
+                m_SplitPosition = 0f,
+            };
+
+        /// <summary>
+        /// Tag every new temporary (no original) as a station member.
+        /// While our tool is active and the panel is on phase 4, new
+        /// temporaries are ours. Apply converts them in place, so the
+        /// tag survives onto the permanent entities.
+        /// </summary>
+        private int TagTemporaries()
+        {
+            if (!_tempQueryReady)
+            {
+                _tempQuery = GetEntityQuery(
+                    ComponentType.ReadOnly<Temp>(),
+                    ComponentType.Exclude<Deleted>());
+                _tempQueryReady = true;
+            }
+            int tagged = 0;
+            using var temps = _tempQuery.ToEntityArray(Allocator.Temp);
+            for (int i = 0; i < temps.Length; i++)
+            {
+                var e = temps[i];
+                if (!EntityManager.Exists(e)) continue;
+                var temp = EntityManager.GetComponentData<Temp>(e);
+                if (temp.m_Original != Entity.Null) continue;
+                if ((temp.m_Flags & (TempFlags.Delete | TempFlags.Cancel)) != 0)
+                    continue;
+                byte role = EntityManager.HasComponent<Edge>(e) ? (byte)2
+                    : EntityManager.HasComponent<Game.Net.Node>(e) ? (byte)3
+                    : (byte)0;
+                var member = new MetroStationMember
+                {
+                    GroupId = _groupId,
+                    Role = role,
+                };
+                if (EntityManager.HasComponent<MetroStationMember>(e))
+                    EntityManager.SetComponentData(e, member);
+                else
+                    EntityManager.AddComponentData(e, member);
+                tagged++;
+            }
+            return tagged;
+        }
+
+        private void FinishBuild()
+        {
+            _buildStep = BuildStep.Idle;
+            foreach (var def in _definitions)
+                if (EntityManager.Exists(def))
+                    EntityManager.DestroyEntity(def);
+            _definitions.Clear();
+
+            int members = 0;
+            var query = GetEntityQuery(
+                ComponentType.ReadOnly<MetroStationMember>(),
+                ComponentType.Exclude<Temp>(),
+                ComponentType.Exclude<Deleted>());
+            using (var found = query.ToEntityArray(Allocator.Temp))
+            {
+                for (int i = 0; i < found.Length; i++)
+                    if (EntityManager.GetComponentData<MetroStationMember>(found[i]).GroupId == _groupId)
+                        members++;
+            }
+
+            WriteReceipt(members);
+            BuilderState.Building = false;
+            BuilderState.BuildDone = members > 0;
+            BuilderState.BuildStatus = members > 0 ? "done" : "failed";
+            Mod.log.Info($"Metro Studio: build finished, group {_groupId}, "
+                + $"{members} members survived Apply.");
+        }
+
+        private void WriteReceipt(int members)
+        {
+            var sb = new StringBuilder();
+            sb.Append("{\"version\":1,\"group\":").Append(_groupId)
+              .Append(",\"platforms\":[");
+            bool first = true;
+            foreach (var p in BuilderState.Plan.Platforms)
+            {
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append("{\"surface\":").Append(p.Surface ? "true" : "false")
+                  .Append(",\"x\":").Append(p.X.ToString("F2", Inv))
+                  .Append(",\"z\":").Append(p.Z.ToString("F2", Inv))
+                  .Append(",\"groundY\":").Append(p.GroundY.ToString("F2", Inv))
+                  .Append(",\"angle\":").Append(p.AngleDeg.ToString("F1", Inv))
+                  .Append(",\"depth\":").Append(p.Depth.ToString("F1", Inv))
+                  .Append('}');
+            }
+            sb.Append("],\"exits\":[");
+            first = true;
+            foreach (var e in BuilderState.Exits.Exits)
+            {
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append("{\"number\":").Append(e.Number)
+                  .Append(",\"x\":").Append(e.X.ToString("F2", Inv))
+                  .Append(",\"z\":").Append(e.Z.ToString("F2", Inv))
+                  .Append(",\"groundY\":").Append(e.GroundY.ToString("F2", Inv))
+                  .Append(",\"angle\":").Append(e.AngleDeg.ToString("F1", Inv))
+                  .Append('}');
+            }
+            sb.Append("]}");
+
+            var record = EntityManager.CreateEntity();
+            EntityManager.AddComponentData(record, new MetroStationReceipt
+            {
+                GroupId = _groupId,
+                BuiltMembers = members,
+            });
+            var blob = EntityManager.AddBuffer<MetroStationReceiptBlob>(record);
+            foreach (byte b in Encoding.UTF8.GetBytes(sb.ToString()))
+                blob.Add(new MetroStationReceiptBlob { Value = b });
+        }
+
+        private static readonly System.Globalization.CultureInfo Inv =
+            System.Globalization.CultureInfo.InvariantCulture;
+
+        /// <summary>Prefab entity by exact name, cached (survey approach).</summary>
+        private Entity FindPrefab(string name)
+        {
+            if (_prefabCache.TryGetValue(name, out var cached)
+                && cached != Entity.Null && EntityManager.Exists(cached))
+                return cached;
+            var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
+            var query = GetEntityQuery(
+                ComponentType.ReadOnly<PrefabData>(),
+                ComponentType.Exclude<Deleted>());
+            using var entities = query.ToEntityArray(Allocator.Temp);
+            for (int i = 0; i < entities.Length; i++)
+            {
+                if (prefabs.TryGetPrefab<PrefabBase>(entities[i], out var prefab)
+                    && prefab != null && prefab.name == name)
+                {
+                    _prefabCache[name] = entities[i];
+                    return entities[i];
+                }
+            }
+            Mod.log.Warn($"Metro Studio: prefab '{name}' not found.");
+            return Entity.Null;
+        }
+    }
+}

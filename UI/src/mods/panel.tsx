@@ -21,6 +21,11 @@ import {
   setSurfaceMode,
   surfaceMode$,
   undergroundCount$,
+  validationOk$,
+  validationCode$,
+  validationNumber$,
+  buildStatus$,
+  confirmBuild,
 } from "./bindings";
 import { useText } from "./text";
 import styles from "./panel.module.css";
@@ -57,6 +62,10 @@ export const MetroStudioPanel = () => {
   const exitSnapped = useValue(exitSnapped$);
   const maxExits = useValue(maxExits$);
   const exitMaxDistance = useValue(exitMaxDistance$);
+  const validationOk = useValue(validationOk$);
+  const validationCode = useValue(validationCode$);
+  const validationNumber = useValue(validationNumber$);
+  const buildStatus = useValue(buildStatus$);
 
   // Draggable window: position in px, kept in state so it survives
   // close/reopen. Default: upper right, clear of the toolbar.
@@ -221,6 +230,30 @@ export const MetroStudioPanel = () => {
         </div>
       )}
 
+      {phase === 3 && (
+        <div className={styles.hint}>
+          {validationOk
+            ? t("overlay.planOk", "Plan valid: {0} platforms, {1} exits.", platforms, exits)
+            : `${t("overlay.planBad", "Cannot build yet:")} ${t(
+                `validation.${validationCode}`,
+                validationCode,
+                validationNumber,
+              )}`}
+        </div>
+      )}
+
+      {phase === 4 && (
+        <div className={styles.hint}>
+          {buildStatus === "building"
+            ? t("overlay.building", "Building...")
+            : buildStatus === "done"
+              ? t("overlay.buildDone", "Station built.")
+              : buildStatus === "failed" || buildStatus === "invalid"
+                ? t("overlay.buildFailed", "Build failed. Check the log.")
+                : t("overlay.confirmHint", "Confirm to build the station.")}
+        </div>
+      )}
+
       <div className={styles.counts}>
         <div>{t("overlay.platforms", "Platforms: {0}", platforms)}</div>
         <div>{t("overlay.exits", "Exits: {0}", exits)}</div>
@@ -262,17 +295,21 @@ export const MetroStudioPanel = () => {
         </button>
         <button
           className={
-            canAdvance && phase < 4
+            (phase < 4 && canAdvance) ||
+            (phase === 4 && validationOk && buildStatus !== "building" && buildStatus !== "done")
               ? `${styles.navButton} ${styles.nextButton}`
               : `${styles.navButton} ${styles.nextButton} ${styles.disabled}`
           }
           onMouseDown={(e) => { e.stopPropagation(); endDrag(); }}
           onClick={(e) => {
             e.stopPropagation();
-            if (canAdvance && phase < 4) nextPhase();
+            if (phase < 4 && canAdvance) nextPhase();
+            else if (phase === 4 && validationOk) confirmBuild();
           }}
         >
-          {t("overlay.next", "Next")}
+          {phase === 4
+            ? t("overlay.build", "Build station")
+            : t("overlay.next", "Next")}
         </button>
       </div>
     </div>

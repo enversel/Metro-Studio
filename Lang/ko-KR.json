@@ -54,5 +54,13 @@
   "overlay.nextExit": "배치 중: {0}번 출구 (가장 가까운 플랫폼까지 {1}m{2}). 클릭 배치, 우클릭 되돌리기.",
   "overlay.exitSnapped": ", 인도 스냅됨",
   "overlay.exitTooFar": "{0}번 출구: 가장 가까운 플랫폼까지 {1}m (최대 {2}m). 더 가까이 옮겨줘.",
-  "overlay.exitsFull": "출구 가득 참 ({0}개). 우클릭으로 되돌리기."
+  "overlay.exitsFull": "출구 가득 참 ({0}개). 우클릭으로 되돌리기.",
+  "overlay.planOk": "계획 유효: 플랫폼 {0}개, 출구 {1}개. 샤프트와 연결선이 3D로 표시됨.",
+  "overlay.planBad": "아직 건설할 수 없음:",
+  "overlay.confirmHint": "확정하면 역을 건설해. 플랫폼·출구·보행 연결이 생성됨.",
+  "overlay.build": "역 건설",
+  "overlay.building": "건설 중...",
+  "overlay.buildDone": "역 건설 완료. 이제 시민들이 출구를 이용할 수 있어.",
+  "overlay.buildFailed": "건설 실패. 로그(MetroStudio.Mod.log)를 확인해줘.",
+  "validation.ok": "유효"
 }

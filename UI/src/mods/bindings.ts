@@ -31,3 +31,8 @@ export const setSurfaceMode = (surface: boolean) =>
 export const nextPhase = () => trigger(MOD, "NextPhase");
 export const previousPhase = () => trigger(MOD, "PreviousPhase");
 export const resetPlan = () => trigger(MOD, "ResetPlan");
+export const validationOk$ = bindValue<boolean>(MOD, "ValidationOk", false);
+export const validationCode$ = bindValue<string>(MOD, "ValidationCode", "minimum");
+export const validationNumber$ = bindValue<number>(MOD, "ValidationNumber", 0);
+export const buildStatus$ = bindValue<string>(MOD, "BuildStatus", "");
+export const confirmBuild = () => trigger(MOD, "ConfirmBuild");

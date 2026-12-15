@@ -41,6 +41,39 @@ namespace MetroStudio
         /// footprint edge, metres; -1 when no platform exists.</summary>
         public static double GhostExitDistance = -1;
 
+        // Phase 3/4: derived plan (shaft, connections, validation),
+        // recomputed lazily when records or options change.
+        private static StationPlan _station;
+        private static string _stationKey;
+
+        public static StationPlan Station
+        {
+            get
+            {
+                SyncSettings();
+                double clearance = Mod.Settings?.ShaftClearance ?? 8;
+                string key = Plan.TotalCount + "/" + Exits.Count + "/"
+                    + clearance + "/" + Exits.MaxDistance;
+                // Records are append/undo only, so counts + options
+                // identify the plan within a session; ResetPlan also
+                // clears the cache explicitly.
+                if (_station == null || _stationKey != key)
+                {
+                    _station = StationPlan.Compute(Plan, Exits, clearance);
+                    _stationKey = key;
+                }
+                return _station;
+            }
+        }
+
+        public static void InvalidateStation() => _station = null;
+
+        // Phase 4 build handshake between UI trigger and tool system.
+        public static bool BuildRequested;
+        public static bool Building;
+        public static bool BuildDone;
+        public static string BuildStatus = "";
+
         /// <summary>Sync depth options into the plan (cheap, idempotent).</summary>
         public static void SyncSettings()
         {

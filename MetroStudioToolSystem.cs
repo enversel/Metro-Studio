@@ -80,8 +80,9 @@ namespace MetroStudio
         {
             allowUnderground = true;
             requireUnderground = BuilderState.PanelOpen
-                && BuilderState.Phase == MetroStudioUISystem.PhasePlatform
-                && !BuilderState.SurfaceMode;
+                && ((BuilderState.Phase == MetroStudioUISystem.PhasePlatform
+                        && !BuilderState.SurfaceMode)
+                    || BuilderState.Phase >= MetroStudioUISystem.PhasePlan);
         }
 
         public override void SetUnderground(bool underground)
@@ -144,9 +145,7 @@ namespace MetroStudio
             applyMode = ApplyMode.None;
             try
             {
-                if (!BuilderState.PanelOpen
-                    || (BuilderState.Phase != MetroStudioUISystem.PhasePlatform
-                        && BuilderState.Phase != MetroStudioUISystem.PhaseExit))
+                if (!BuilderState.PanelOpen)
                 {
                     BuilderState.CursorValid = false;
                     return inputDeps;
@@ -154,6 +153,15 @@ namespace MetroStudio
 
                 BuilderState.SyncSettings();
                 SyncUndergroundView();
+                if (BuilderState.Phase >= MetroStudioUISystem.PhasePlan)
+                {
+                    // Plan preview / confirm: no placement input, but
+                    // the tool stays active so phase 4 can Apply.
+                    BuilderState.CursorValid = false;
+                    HandleKeys();
+                    UpdateBuild();
+                    return inputDeps;
+                }
                 HandleKeys();
                 HandleMouse();
             }
@@ -178,7 +186,8 @@ namespace MetroStudio
             bool secondaryPressed = SafePressed(secondaryApplyAction)
                 || (Mouse.current != null
                     && Mouse.current.rightButton.wasPressedThisFrame);
-            if (SafePressed(cancelAction) && !secondaryPressed)
+            if (SafePressed(cancelAction) && !secondaryPressed
+                && !BuilderState.Building)
             {
                 // Esc closes the overlay; the UI system polls the state.
                 BuilderState.PanelOpen = false;
@@ -283,12 +292,14 @@ namespace MetroStudio
             {
                 if (BuilderState.Phase == MetroStudioUISystem.PhaseExit)
                 {
+                    BuilderState.InvalidateStation();
                     var removedExit = BuilderState.Exits.UndoLast();
                     if (removedExit != null)
                         Mod.log.Info($"Metro Studio: exit {removedExit.Number} removed.");
                 }
                 else
                 {
+                    BuilderState.InvalidateStation();
                     var removed = BuilderState.Plan.UndoLast();
                     if (removed != null)
                         Mod.log.Info(removed.Surface
@@ -360,6 +371,7 @@ namespace MetroStudio
 
         private void PlacePlatform()
         {
+            BuilderState.InvalidateStation();
             var placed = BuilderState.Plan.TryAdd(
                 BuilderState.SurfaceMode,
                 BuilderState.GhostX, BuilderState.GhostZ,
@@ -379,6 +391,7 @@ namespace MetroStudio
             double distance = BuilderState.GhostExitDistance < 0
                 ? double.PositiveInfinity
                 : BuilderState.GhostExitDistance;
+            BuilderState.InvalidateStation();
             var placed = BuilderState.Exits.TryAdd(
                 BuilderState.GhostX, BuilderState.GhostZ,
                 BuilderState.GhostY, BuilderState.GhostAngleDeg,

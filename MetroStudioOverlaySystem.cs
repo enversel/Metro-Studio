@@ -132,6 +132,8 @@ namespace MetroStudio
                             canAdd ? CuboidGhost : GhostFull);
                 }
                 DrawExits(buffer, w);
+                if (BuilderState.Phase >= MetroStudioUISystem.PhasePlan)
+                    DrawPlan(buffer, w);
                 DrawFilledCuboids();
             }
             catch (Exception e)
@@ -181,6 +183,64 @@ namespace MetroStudio
                 BuilderState.Exits.NextNumber, color);
             DrawConnection(buffer, w, ghostCentre,
                 canPlace ? ConnectLine : GhostFull);
+        }
+
+        private static readonly Color ShaftColor = new Color(0.6f, 1f, 0.75f, 0.95f);
+        private static readonly Color PlanLine = new Color(0.6f, 1f, 0.75f, 0.7f);
+        private static readonly Color PlanBad = new Color(1f, 0.35f, 0.3f, 0.9f);
+
+        /// <summary>
+        /// Phase 3/4 plan: transfer shaft (vertical line through all
+        /// levels), platform-to-shaft corridors at each platform's
+        /// walking level, and exit-to-platform links in 3D. Invalid
+        /// plans draw their links red.
+        /// </summary>
+        private static void DrawPlan(OverlayRenderSystem.Buffer buffer, float w)
+        {
+            var station = BuilderState.Station;
+            var platforms = BuilderState.Plan.Platforms;
+            var lineColor = station.IsValid ? PlanLine : PlanBad;
+            if (platforms.Count == 0) return;
+
+            float topY = float.MinValue, bottomY = float.MaxValue;
+            foreach (var p in platforms)
+            {
+                float y = (float)(p.GroundY + p.Depth);
+                topY = math.max(topY, (float)p.GroundY + 2f);
+                bottomY = math.min(bottomY, y - 4f);
+            }
+
+            if (station.HasShaft && platforms.Count >= 2)
+            {
+                var shaftTop = new float3((float)station.Shaft.X, topY, (float)station.Shaft.Z);
+                var shaftBottom = new float3((float)station.Shaft.X, bottomY, (float)station.Shaft.Z);
+                buffer.DrawLine(ShaftColor, new Line3.Segment(shaftTop, shaftBottom), w * 1.6f);
+                buffer.DrawCircle(ShaftColor,
+                    new float3(shaftTop.x, topY - 2f, shaftTop.z), w * 5f);
+                foreach (var p in platforms)
+                {
+                    float y = (float)(p.GroundY + p.Depth) - 3.95f;
+                    buffer.DrawLine(lineColor, new Line3.Segment(
+                        new float3((float)p.X, y, (float)p.Z),
+                        new float3((float)station.Shaft.X, y, (float)station.Shaft.Z)),
+                        w * 1.2f);
+                }
+            }
+
+            foreach (var e in BuilderState.Exits.Exits)
+            {
+                if (!station.ExitPlatform.TryGetValue(e.Number, out int idx)
+                    || idx < 0 || idx >= platforms.Count) continue;
+                var p = platforms[idx];
+                var from = new float3((float)e.X, (float)e.GroundY - 6.3f, (float)e.Z);
+                var to = new float3((float)p.X,
+                    (float)(p.GroundY + p.Depth) - 3.95f, (float)p.Z);
+                buffer.DrawDashedLine(lineColor,
+                    new Line3.Segment(from, to), w * 1.2f, w * 4f, w * 3f);
+                // Surface marker so the exit mouth reads from above.
+                buffer.DrawLine(lineColor, new Line3.Segment(
+                    new float3(from.x, (float)e.GroundY + 2f, from.z), from), w);
+            }
         }
 
         private static void DrawConnection(

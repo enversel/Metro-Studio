@@ -41,6 +41,10 @@ namespace MetroStudio
         private ValueBinding<bool> _exitSnapped;
         private ValueBinding<int> _maxExits;
         private ValueBinding<int> _exitMaxDistance;
+        private ValueBinding<bool> _validationOk;
+        private ValueBinding<string> _validationCode;
+        private ValueBinding<int> _validationNumber;
+        private ValueBinding<string> _buildStatus;
 
         [Preserve]
         protected override void OnCreate()
@@ -62,6 +66,10 @@ namespace MetroStudio
             AddBinding(_exitSnapped = new ValueBinding<bool>(Group, "ExitSnapped", false));
             AddBinding(_maxExits = new ValueBinding<int>(Group, "MaxExits", 12));
             AddBinding(_exitMaxDistance = new ValueBinding<int>(Group, "ExitMaxDistance", 200));
+            AddBinding(_validationOk = new ValueBinding<bool>(Group, "ValidationOk", false));
+            AddBinding(_validationCode = new ValueBinding<string>(Group, "ValidationCode", "minimum"));
+            AddBinding(_validationNumber = new ValueBinding<int>(Group, "ValidationNumber", 0));
+            AddBinding(_buildStatus = new ValueBinding<string>(Group, "BuildStatus", ""));
 
             AddBinding(new TriggerBinding(Group, "TogglePanel", TogglePanel));
             AddBinding(new TriggerBinding<bool>(Group, "SetPanelOpen", SetPanelOpen));
@@ -69,6 +77,7 @@ namespace MetroStudio
             AddBinding(new TriggerBinding(Group, "NextPhase", NextPhase));
             AddBinding(new TriggerBinding(Group, "PreviousPhase", PreviousPhase));
             AddBinding(new TriggerBinding(Group, "ResetPlan", ResetPlan));
+            AddBinding(new TriggerBinding(Group, "ConfirmBuild", ConfirmBuild));
         }
 
         [Preserve]
@@ -124,9 +133,7 @@ namespace MetroStudio
         {
             var tool = World.GetExistingSystemManaged<MetroStudioToolSystem>();
             if (tool == null) return;
-            if (BuilderState.PanelOpen
-                && (BuilderState.Phase == PhasePlatform
-                    || BuilderState.Phase == PhaseExit))
+            if (BuilderState.PanelOpen)
                 tool.Activate();
             else
                 tool.Deactivate();
@@ -179,8 +186,12 @@ namespace MetroStudio
         /// </summary>
         private void ResetPlan()
         {
+            if (BuilderState.Building) return;
             BuilderState.Plan.Clear();
             BuilderState.Exits.Clear();
+            BuilderState.InvalidateStation();
+            BuilderState.BuildDone = false;
+            BuilderState.BuildStatus = "";
             BuilderState.AngleDeg = 0;
             _exitCount.Update(0);
             _phase.Update(PhasePlatform);
@@ -203,6 +214,16 @@ namespace MetroStudio
             }
         }
 
+        /// <summary>Phase 4 confirm button: hand the build to the tool.</summary>
+        private void ConfirmBuild()
+        {
+            if (_phase.value != PhaseConfirm || BuilderState.Building
+                || BuilderState.BuildDone) return;
+            if (!BuilderState.Station.IsValid) return;
+            BuilderState.BuildRequested = true;
+            SyncToolActivation();
+        }
+
         /// <summary>
         /// Minimum requirements per phase (docs/DESIGN.md): at least
         /// one platform to leave phase 1, at least one exit to leave
@@ -210,11 +231,22 @@ namespace MetroStudio
         /// </summary>
         private void RefreshCanAdvance()
         {
+            var station = BuilderState.Station;
+            if (_validationOk.value != station.IsValid)
+                _validationOk.Update(station.IsValid);
+            string code = station.IsValid ? "" : station.Issues[0].Code;
+            if (_validationCode.value != code) _validationCode.Update(code);
+            int number = station.IsValid ? 0 : station.Issues[0].Number;
+            if (_validationNumber.value != number)
+                _validationNumber.Update(number);
+            if (_buildStatus.value != BuilderState.BuildStatus)
+                _buildStatus.Update(BuilderState.BuildStatus);
+
             bool can = _phase.value switch
             {
                 PhasePlatform => _platformCount.value >= 1,
                 PhaseExit => _exitCount.value >= 1,
-                PhasePlan => true,
+                PhasePlan => station.IsValid,
                 _ => false,
             };
             if (_canAdvance.value != can) _canAdvance.Update(can);
