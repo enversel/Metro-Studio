@@ -31,7 +31,10 @@ namespace MetroStudio
     ///
     /// Engine rules (Placemaker/ParkingLotTool research notes):
     /// AddPrefab only in PrefabUpdate BEFORE PrefabInitializeSystem,
-    /// and a clone is used only some frames after registration,
+    /// and a clone is used only some frames after registration.
+    /// Registration waits until the station track net prefab is
+    /// loaded (buildings load first), retrying each PrefabUpdate
+    /// up to 600 attempts before falling back to the plain track,
     /// once its archetype exists. Registration is unconditional so
     /// existing saves always resolve the names. Any failure leaves
     /// the entities null and the build falls back to vanilla
@@ -66,6 +69,7 @@ namespace MetroStudio
         private EntityQuery _netPrefabs;
         private int _attempts;
         private bool _failed;
+        private bool _waitingLogged;
 
         public Entity PlatformPrefab { get; private set; }
         public Entity ExitPrefab { get; private set; }
@@ -95,7 +99,7 @@ namespace MetroStudio
         [Preserve]
         protected override void OnUpdate()
         {
-            if (_failed || _attempts > 600) return;
+            if (_failed) return;
             if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null) return;
             if (_buildings.IsEmptyIgnoreFilter) return;
             _attempts++;
@@ -120,9 +124,29 @@ namespace MetroStudio
                     stationTrack = trackPrefab as NetPrefab;
                 if (stationTrack == null)
                     stationTrack = FindNetPrefabByName(StationTrackName);
+                if (stationTrack == null && _attempts <= 600)
+                {
+                    // Building prefabs load before net prefabs: the
+                    // source station is visible while the station
+                    // track is not (log 2026-12-15: not-found at
+                    // clone registration, name present 5 s later in
+                    // the survey). Registering now would bake the
+                    // plain track into the clone for the whole
+                    // session, so wait and retry next PrefabUpdate
+                    // (still before PrefabInitializeSystem that
+                    // frame, per Placemaker's registration rule).
+                    if (!_waitingLogged)
+                    {
+                        _waitingLogged = true;
+                        Mod.log.Info("Metro Studio: waiting for net "
+                            + "prefabs before registering station clones.");
+                    }
+                    return;
+                }
                 if (stationTrack == null)
                     Mod.log.Warn("Metro Studio: station track prefab '"
-                        + StationTrackName + "' not found; platform "
+                        + StationTrackName + "' not found after "
+                        + _attempts + " attempts; platform "
                         + "keeps plain Double Subway Track.");
 
                 if (PlatformPrefab == Entity.Null)
