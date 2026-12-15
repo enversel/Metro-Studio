@@ -1,0 +1,29 @@
+<Publish>
+	<!-- Empty for the first upload. The publisher prints
+	     "Mod published with Id=NNNNNN": write it here, or the next
+	     upload creates a second listing. -->
+	<ModId Value="" />
+	<DisplayName Value="Metro Studio" />
+	<ShortDescription Value="Subway Station Builder: Korean-style subway stations with up to 12 numbered exits and multi-level interchange stations." />
+	<LongDescription>
+Metro Studio lets you build Korean-style subway stations in Cities: Skylines II.
+
+Place underground platforms at different depths (plus an optional surface platform), add up to 12 numbered exits, and the mod computes the transfer shaft and corridors, shows a 3D plan preview with validation, and builds everything on confirm.
+
+Requires Anarchy: station parts and exits overlap roads and each other, which the game's placement checks would otherwise reject.
+
+Licensed GPL-3.0. Source: https://github.com/enversel/Metro-Studio
+	</LongDescription>
+	<!-- TODO before publishing: convert assets/thumbnail.webp to
+	     Properties/Thumbnail.png (publisher expects PNG). -->
+	<Thumbnail Value="Properties/Thumbnail.png" />
+	<Tag Value="Code Mod" />
+	<ForumLink Value="" />
+	<ModVersion Value="0.1.0" />
+	<GameVersion Value="1.6.*" />
+	<ChangeLog Value="Skeleton build: load check only." />
+	<ExternalLink Type="github" Url="https://github.com/enversel/Metro-Studio" />
+	<!-- Dependency: Anarchy (hard). The publisher dependency field is
+	     filled in on first upload; keep this note until then. -->
+	<AccessLevel Value="Private" />
+</Publish>

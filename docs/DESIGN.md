@@ -204,3 +204,11 @@ https://mods.paradoxplaza.com/mods/166123/Windows)는 지상 육교 한정이지
 - 건설 비용 모델의 구체 수치 (통로 길이 비례 계수 등).
 - 편집 기능의 범위 (재배치까지 허용할지, 삭제 후 재건설로 갈지).
 - 플랫폼 형태 확장 여부 (상대식 등). MVP는 바닐라 플랫폼만 사용.
+
+## 언어 대응 (2026-12-15 확인)
+
+- Parking Lot Tool: 10개 언어 전체 번역 (각 약 1,065키)
+  en-US, de-DE, es-ES, fr-FR, ja-JP, ko-KR, pl-PL, pt-BR, ru-RU, zh-HANS.
+- Placemaker: en-US 전체 + 일부 모듈만 번역.
+  parking 모듈은 de/es/fr/ja/pt-BR/zh-HANS, roads 모듈은 42개 로케일 부분 번역.
+- Metro Studio 목표: Parking Lot Tool 수준인 **10개 언어** 대응.

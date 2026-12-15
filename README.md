@@ -25,3 +25,26 @@ analysis of Parking Lot Tool and Placemaker that informed it.
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE).
+
+## Building (local test)
+
+Prerequisite: install the official modding toolchain once, in game:
+**Options → Modding**. It sets the `CSII_*` user environment variables
+(`CSII_TOOLPATH`, `CSII_MANAGEDPATH`, `CSII_LOCALMODSPATH`, ...) that
+`MetroStudio.csproj` reads, and provides `Mod.props` / `Mod.targets`.
+
+```powershell
+git clone https://github.com/enversel/Metro-Studio.git
+cd Metro-Studio
+dotnet build
+```
+
+The build deploys automatically into the game's local Mods folder
+(`%CSII_LOCALMODSPATH%\MetroStudio`, i.e.
+`%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II\Mods\MetroStudio`).
+Start the game and the mod loads — no Paradox Mods upload needed for
+testing. Check the log for `Metro Studio loaded (skeleton build).`
+
+After pulling new commits, repeat `git pull` + `dotnet build`.
+Close the game before rebuilding, or the DLL in the Mods folder is
+locked and the deploy copy fails.

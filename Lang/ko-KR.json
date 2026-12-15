@@ -1,0 +1,17 @@
+{
+  "mod.name": "Metro Studio",
+  "mod.subtitle": "지하철역 빌더",
+  "toolbar.button": "Metro Studio",
+  "toolbar.tooltip": "번호 출구와 다층 환승 플랫폼을 갖춘 지하철역을 건설합니다.",
+  "phase.platform": "플랫폼 배치",
+  "phase.exit": "출구 배치",
+  "phase.plan": "3D 계획도",
+  "phase.confirm": "확정·건설",
+  "platform.underground": "지하 {0}번 플랫폼",
+  "platform.surface": "지상 플랫폼",
+  "exit.numbered": "{0}번 출구",
+  "validation.gradeCrossing": "플랫폼이 평면교차합니다. 플랫폼은 입체교차해야 합니다.",
+  "validation.exitUnconnected": "{0}번 출구가 어떤 플랫폼에도 연결되지 않았습니다.",
+  "validation.exitTooFar": "{0}번 출구가 가장 가까운 플랫폼에서 200m를 넘습니다.",
+  "validation.minimum": "플랫폼 1개 이상과 출구 1개 이상을 배치하세요."
+}

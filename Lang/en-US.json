@@ -1,0 +1,17 @@
+{
+  "mod.name": "Metro Studio",
+  "mod.subtitle": "Subway Station Builder",
+  "toolbar.button": "Metro Studio",
+  "toolbar.tooltip": "Build a subway station with numbered exits and multi-level interchange platforms.",
+  "phase.platform": "Place platforms",
+  "phase.exit": "Place exits",
+  "phase.plan": "Plan preview",
+  "phase.confirm": "Confirm and build",
+  "platform.underground": "Underground platform {0}",
+  "platform.surface": "Surface platform",
+  "exit.numbered": "Exit {0}",
+  "validation.gradeCrossing": "Platforms cross at grade. Platforms must be grade-separated.",
+  "validation.exitUnconnected": "Exit {0} is not connected to any platform.",
+  "validation.exitTooFar": "Exit {0} is more than 200 m from the nearest platform.",
+  "validation.minimum": "Place at least one platform and one exit."
+}
