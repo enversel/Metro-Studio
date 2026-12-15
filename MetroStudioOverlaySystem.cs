@@ -29,6 +29,13 @@ namespace MetroStudio
         private static readonly Color Surface = new Color(1f, 1f, 1f, 0.95f);
         private static readonly Color GhostOk = new Color(0.4f, 1f, 0.5f, 0.9f);
         private static readonly Color GhostFull = new Color(1f, 0.35f, 0.3f, 0.9f);
+        // Sky-blue cuboid at the platform's real depth, so stacked
+        // levels read as separate boxes underground instead of
+        // overlapping outlines on the surface.
+        private static readonly Color Cuboid = new Color(0.45f, 0.85f, 1f, 0.95f);
+        private static readonly Color CuboidGhost = new Color(0.45f, 0.85f, 1f, 0.55f);
+        private static readonly Color DropLine = new Color(0.45f, 0.85f, 1f, 0.35f);
+        internal const float PlatformHeight = 8f;
 
         private OverlayRenderSystem _overlay;
         private int _errorCount;
@@ -52,11 +59,16 @@ namespace MetroStudio
 
                 foreach (var p in BuilderState.Plan.Platforms)
                 {
+                    // Ground projection stays for every platform.
                     DrawFootprint(buffer, w,
                         new float3((float)p.X, (float)p.GroundY + 0.5f, (float)p.Z),
                         (float)p.AngleDeg,
                         p.Surface ? Surface : Underground,
                         dashed: !p.Surface);
+                    if (!p.Surface)
+                        DrawCuboid(buffer, w,
+                            new float3((float)p.X, (float)p.GroundY, (float)p.Z),
+                            (float)p.AngleDeg, (float)p.Depth, Cuboid);
                 }
 
                 if (BuilderState.Phase == MetroStudioUISystem.PhasePlatform
@@ -68,6 +80,12 @@ namespace MetroStudio
                         (float)BuilderState.AngleDeg,
                         canAdd ? GhostOk : GhostFull,
                         dashed: false);
+                    if (!BuilderState.SurfaceMode)
+                        DrawCuboid(buffer, w,
+                            new float3(BuilderState.CursorX, BuilderState.CursorY, BuilderState.CursorZ),
+                            (float)BuilderState.AngleDeg,
+                            (float)BuilderState.Plan.NextUndergroundDepth,
+                            canAdd ? CuboidGhost : GhostFull);
                 }
             }
             catch (Exception e)
@@ -102,6 +120,54 @@ namespace MetroStudio
                 centre - along * (hl * 0.25f), centre + along * (hl * 0.25f));
             buffer.DrawCircle(color, centre, w * 3f);
         }
+
+        /// <summary>
+        /// Wireframe cuboid (platform footprint x PlatformHeight)
+        /// whose top sits at groundY + depth, with faint drop lines
+        /// from its top corners to the ground projection. The
+        /// overlay buffer has no filled-box primitive (lines,
+        /// circles, curves, custom meshes only), so the box is its
+        /// 12 edges; in underground view that reads as a solid
+        /// level marker against the terrain cutaway.
+        /// </summary>
+        private static void DrawCuboid(
+            OverlayRenderSystem.Buffer buffer, float w,
+            float3 groundCentre, float angleDeg, float depth, Color color)
+        {
+            float rad = math.radians(angleDeg);
+            var along = new float3(math.cos(rad), 0f, -math.sin(rad));
+            var across = new float3(math.sin(rad), 0f, math.cos(rad));
+            float hl = PlatformLength * 0.5f;
+            float hw = PlatformWidth * 0.5f;
+            var top = new float3(groundCentre.x, groundCentre.y + depth, groundCentre.z);
+            var bottom = top - new float3(0f, PlatformHeight, 0f);
+
+            float3[] t = Corners(top, along, across, hl, hw);
+            float3[] b = Corners(bottom, along, across, hl, hw);
+            for (int i = 0; i < 4; i++)
+            {
+                int j = (i + 1) % 4;
+                buffer.DrawLine(color, new Line3.Segment(t[i], t[j]), w);
+                buffer.DrawLine(color, new Line3.Segment(b[i], b[j]), w);
+                buffer.DrawLine(color, new Line3.Segment(t[i], b[i]), w);
+                // Drop line to the surface projection corner.
+                var proj = new float3(t[i].x, groundCentre.y + 0.5f, t[i].z);
+                buffer.DrawDashedLine(DropLine, new Line3.Segment(proj, t[i]), w * 0.7f, w * 4f, w * 3f);
+            }
+            // Heading tick on the top face.
+            buffer.DrawLine(color, new Line3.Segment(
+                top - along * (hl * 0.25f), top + along * (hl * 0.25f)), w);
+        }
+
+        private static float3[] Corners(
+            float3 centre, float3 along, float3 across, float hl, float hw)
+            => new[]
+            {
+                centre + along * hl + across * hw,
+                centre + along * hl - across * hw,
+                centre - along * hl - across * hw,
+                centre - along * hl + across * hw,
+            };
 
         private static void DrawEdge(
             OverlayRenderSystem.Buffer buffer, float w,

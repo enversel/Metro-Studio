@@ -39,6 +39,29 @@ namespace MetroStudio
 
         public bool IsActive => m_ToolSystem != null && m_ToolSystem.activeTool == this;
 
+        /// <summary>
+        /// Underground placement mode turns the game's underground
+        /// view on automatically (UndergroundViewSystem reads the
+        /// active tool's requireUnderground flag). Surface mode and
+        /// panel close restore the normal view because the flag
+        /// follows BuilderState every frame and deactivation hands
+        /// the tool slot back to the previous tool.
+        /// </summary>
+        private void SyncUndergroundView()
+        {
+            allowUnderground = true;
+            requireUnderground = BuilderState.PanelOpen
+                && BuilderState.Phase == MetroStudioUISystem.PhasePlatform
+                && !BuilderState.SurfaceMode;
+        }
+
+        public override void SetUnderground(bool underground)
+        {
+            // View follows the overlay ground/underground toggle,
+            // not the game's elevation keys.
+            SyncUndergroundView();
+        }
+
         /// <summary>Take the tool slot, remembering what to restore.</summary>
         internal void Activate()
         {
@@ -62,6 +85,7 @@ namespace MetroStudio
         protected override void OnStartRunning()
         {
             base.OnStartRunning();
+            SyncUndergroundView();
             EnableActions(true);
         }
 
@@ -69,6 +93,7 @@ namespace MetroStudio
         protected override void OnStopRunning()
         {
             EnableActions(false);
+            requireUnderground = false;
             BuilderState.CursorValid = false;
             base.OnStopRunning();
         }
@@ -98,6 +123,7 @@ namespace MetroStudio
                 }
 
                 BuilderState.SyncSettings();
+                SyncUndergroundView();
                 HandleKeys();
                 HandleMouse();
             }
