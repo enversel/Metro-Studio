@@ -22,11 +22,10 @@ analysis of Parking Lot Tool and Placemaker that informed it.
 
 - **Anarchy** (hard dependency) — overlapping station parts and exits must
   pass the game's placement checks.
-- **Modular Transport Station [Subway Freedom]**
-  (Paradox Mods Id 84644, hard dependency) — its
-  `FreedomSubwayStraitPlatformLevel20/30/40/50` assets provide the
-  underground platforms. Without it the mod falls back to its own
-  platform clones.
+Underground platforms use our own editor-baked depth assets
+(`MetroStudioPlatformLevel20/30/40/50`, shipped with this mod);
+until they exist the mod falls back to its built-in platform clones.
+No platform-asset dependency on other mods.
 
 ## License
 
