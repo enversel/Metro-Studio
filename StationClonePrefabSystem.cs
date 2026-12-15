@@ -44,13 +44,21 @@ namespace MetroStudio
         private const string SourceName = "SubwayStation01";
         // SubwayStation01 has NO underground platform mesh: its only
         // mesh is the entrance building (bounds y -6.3..5, survey
-        // 2026-12-15), so the pruned platform was invisible except
-        // for track/stops. Borrow the small surface station's mesh
-        // (SubwayStation03, 151.6x31.6, track at its local y=0,
-        // z=-4) as the underground platform visual, sunk to the
-        // built-in track level y=-20 and shifted z+4 so its track
-        // centreline aligns with SubwayStation01's (z=0).
-        private const string PlatformMeshSourceName = "SubwayStation03";
+        // 2026-12-15); underground sub-objects are only spawns
+        // (y=-19) and stops (y=-20, z=+-3.5), and sub-areas are all
+        // surface (y=0). The vanilla underground platform visual
+        // therefore comes from the track subnet's composition, not
+        // a building mesh. Transplanting SubwayStation03's mesh at
+        // (0,-20,4) broke that: the track subnet and stops are
+        // parented to mesh 0 (m_ParentMesh/m_ParentIndex=0 in the
+        // survey), so moving mesh 0 shifted track+stops another
+        // -20 m (invisible, unconnectable) and the borrowed surface
+        // mesh rendered as flat slabs. Instead: no building mesh,
+        // and swap the track subnet to the station track prefab
+        // whose composition carries the platform visual (the same
+        // prefab the elevated station uses, survey 2026-12-15).
+        private const string StationTrackName =
+            "Double Subway Track - Station Middle";
         private const int ReadyDelayFrames = 3;
 
         private PrefabSystem _prefabs;
@@ -101,11 +109,19 @@ namespace MetroStudio
 
                 var source = FindSource(SourceName);
                 if (source == null) return; // prefabs not loaded yet
-                var meshSource = FindSource(PlatformMeshSourceName);
-                if (meshSource == null) return;
+                NetPrefab stationTrack = null;
+                if (_prefabs.TryGetPrefab(
+                        new PrefabID("TrackPrefab", StationTrackName),
+                        out var trackPrefab))
+                    stationTrack = trackPrefab as NetPrefab;
+                else
+                    Mod.log.Warn("Metro Studio: station track prefab '"
+                        + StationTrackName + "' not found; platform "
+                        + "keeps plain Double Subway Track.");
 
                 if (PlatformPrefab == Entity.Null)
-                    PlatformPrefab = Register(MakePlatformClone(source, meshSource));
+                    PlatformPrefab = Register(
+                        MakePlatformClone(source, stationTrack));
                 if (ExitPrefab == Entity.Null)
                     ExitPrefab = Register(MakeExitClone(source));
                 if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null)
@@ -157,26 +173,14 @@ namespace MetroStudio
 
         /// <summary>Underground body only: no entrance, no surface parts.</summary>
         private static BuildingPrefab MakePlatformClone(
-            BuildingPrefab source, BuildingPrefab meshSource)
+            BuildingPrefab source, NetPrefab stationTrack)
         {
             var clone = (BuildingPrefab)source.Clone(PlatformPrefabName);
-            // Entrance mesh out, borrowed platform mesh in (see
-            // PlatformMeshSourceName). Mesh index stays 0, so
-            // sub-objects parented to mesh 0 keep their anchor.
-            if (meshSource.m_Meshes != null && meshSource.m_Meshes.Length > 0)
-            {
-                var mesh = meshSource.m_Meshes[0];
-                mesh.m_Position = new float3(0f, -20f, 4f);
-                clone.m_Meshes = new[] { mesh };
-                Mod.log.Info("Metro Studio: platform clone mesh = "
-                    + NameOf(mesh.m_Mesh) + " at local (0,-20,4).");
-            }
-            else
-            {
-                clone.m_Meshes = new ObjectMeshInfo[0];
-                Mod.log.Warn("Metro Studio: SubwayStation03 has no mesh; "
-                    + "underground platform will be invisible.");
-            }
+            // No building mesh at all (see StationTrackName note):
+            // an empty mesh list leaves track/stops at their survey
+            // positions, and the platform visual comes from the
+            // station track composition.
+            clone.m_Meshes = new ObjectMeshInfo[0];
             clone.m_LotWidth = 1;
             clone.m_LotDepth = 1;
             var terraform = clone.AddOrGetComponent<BuildingTerraformOverride>();
@@ -193,6 +197,21 @@ namespace MetroStudio
             AddUndergroundAccess(clone, source);
             PruneSubNets(clone, keep: info =>
                 NameOf(info.m_NetPrefab) == "Double Subway Track");
+            // Platform visual: station track composition instead of
+            // plain track (curve/nodes unchanged, y=-20, x=+-100).
+            if (stationTrack != null
+                && clone.TryGet<ObjectSubNets>(out var subNets)
+                && subNets.m_SubNets != null)
+            {
+                for (int i = 0; i < subNets.m_SubNets.Length; i++)
+                {
+                    var info = subNets.m_SubNets[i];
+                    info.m_NetPrefab = stationTrack;
+                    subNets.m_SubNets[i] = info;
+                }
+                Mod.log.Info("Metro Studio: platform clone track = "
+                    + stationTrack.name + ".");
+            }
 
             clone.Remove<ObjectSubAreas>();
             clone.Remove<ObjectSubLanes>();
