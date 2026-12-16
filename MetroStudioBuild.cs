@@ -56,6 +56,7 @@ namespace MetroStudio
         private Entity _splitB1Root;
         private readonly Entity[] _splitPlatforms = new Entity[PlatformPlan.MaxUnderground];
         private readonly Entity[] _sharedExits = new Entity[ExitPlan.HardLimit];
+        private readonly List<OwnedStationCourse> _exitRamps = new List<OwnedStationCourse>();
         private bool _shaftC2;
         private bool SharedStation => _splitB1 || _shaftC2;
         private int StreetIndex => _expectedPlatforms.Count;
@@ -249,7 +250,7 @@ namespace MetroStudio
                 Mod.log.Info("Metro Studio [probe] baseline: one vanilla B1 station only; the station's own rail and access path are included, extra planned exits and free paths are not.");
 
             var ownedCourses = new List<OwnedStationCourse>();
-            var entranceRamps = new List<OwnedStationCourse>();
+            _exitRamps.Clear();
             try
             {
                 for (int i = 0; i < _expectedObjects.Count; i++)
@@ -278,8 +279,11 @@ namespace MetroStudio
                                 m_Position = primary.Origin,
                                 m_Rotation = quaternion.RotateY(math.radians(primary.Angle)),
                             };
-                            ramp.Course.m_StartPosition.m_Elevation += new float2(dy);
-                            ramp.Course.m_EndPosition.m_Elevation += new float2(dy);
+                            // Only a mesh-fixed endpoint is relative to the new
+                            // owner. The unfixed mouth retains the authored offset
+                            // above its own surface, including on sloping sites.
+                            RebaseRamp(ref ramp.Course.m_StartPosition, dy);
+                            RebaseRamp(ref ramp.Course.m_EndPosition, dy);
                             ownedCourses[j] = ramp;
                         }
                     }
@@ -290,10 +294,15 @@ namespace MetroStudio
                         int rampIndex = ownedCourses.FindIndex(start, c => c.Prefab == path);
                         if (rampIndex < 0)
                             throw new InvalidOperationException($"Exit {i - StreetIndex + 1} has no authored ramp.");
-                        entranceRamps.Add(ownedCourses[rampIndex]);
+                        _exitRamps.Add(ownedCourses[rampIndex]);
+                    }
+                    else if (_splitB1 && i == StreetIndex && ownedCourses.Count == start + 1)
+                    {
+                        // The C1 access clone retains only its authored walk path.
+                        _exitRamps.Add(ownedCourses[start]);
                     }
                 }
-                if (_shaftC2 && !TryPrepareShaftC2(path, station, entranceRamps, ownedCourses))
+                if (_shaftC2 && !TryPrepareShaftC2(path, station, _exitRamps, ownedCourses))
                 {
                     RefuseBuild("shaftRoute", "Cannot keep the C2 corridors underground at these elevations.");
                     return;
@@ -345,6 +354,12 @@ namespace MetroStudio
                 + $"{_emittedPedSegments} free pedestrian segments (group {_groupId}).");
             _buildStep = BuildStep.Materializing;
             _buildFrame = frame;
+        }
+
+        private static void RebaseRamp(ref CoursePos end, float ownerDeltaY)
+        {
+            if (end.m_ParentMesh >= 0)
+                end.m_Elevation += new float2(ownerDeltaY);
         }
 
         private static void RefuseBuild(string status, string reason)
@@ -722,6 +737,11 @@ namespace MetroStudio
 
             bool linkedSplit = !SharedStation || AuditSplitB1AfterApply();
             bool shaftOk = !_shaftC2 || AuditShaftC2();
+            if (SharedStation)
+                for (int i = 0; i < _exitRamps.Count; i++)
+                    World.GetOrCreateSystemManaged<RoadAccessAuditSystem>().CheckMouth(
+                        _splitB1Root, _sharedExits[i], _groupId, i + 1,
+                        _exitRamps[i].Prefab, _exitRamps[i].Course);
             bool complete = linkedSplit && shaftOk && objects == _emittedObjects
                 && pedEdges >= _emittedPedSegments
                 && platformsWithRail == _expectedPlatforms.Count;

@@ -41,6 +41,8 @@ namespace MetroStudio
 
         protected override void OnUpdate()
         {
+            AuditStreetLinks();
+            UpdateSurfaceProbes();
             for (int i = _splitPending.Count - 1; i >= 0; i--)
             {
                 var probe = _splitPending[i];
@@ -60,7 +62,7 @@ namespace MetroStudio
                     || EntityManager.GetComponentData<MetroStationMember>(probe.Building).GroupId != probe.Group)
                     continue;
                 Log(EntityManager, probe.Building, probe.Road, probe.Group, "settled");
-                if (probe.Exit > 0) LogExitAccess(probe.Building, probe.Road, probe.Group, probe.Exit);
+                if (probe.Exit > 0) LogExitAccess(probe.Building, probe.Group, probe.Exit);
             }
         }
 
@@ -76,7 +78,7 @@ namespace MetroStudio
                 && !EntityManager.HasComponent<Deleted>(entity)
                 && !EntityManager.HasComponent<Temp>(entity);
 
-        private void LogExitAccess(Entity exit, Entity road, int group, int number)
+        private void LogExitAccess(Entity exit, int group, int number)
         {
             int markers = 0, linked = 0, street = 0;
             if (EntityManager.HasBuffer<Game.Objects.SubObject>(exit))
@@ -87,17 +89,20 @@ namespace MetroStudio
                     var child = children[i].m_SubObject;
                     if (!EntityManager.HasComponent<Game.Objects.SpawnLocation>(child)) continue;
                     var marker = EntityManager.GetComponentData<Game.Objects.SpawnLocation>(child);
+                    var position = EntityManager.HasComponent<Game.Objects.Transform>(child)
+                        ? EntityManager.GetComponentData<Game.Objects.Transform>(child).m_Position.ToString() : "unknown";
+                    Mod.log.Info($"Metro Studio [exit marker] group={group} exit={number} marker={child.Index} at={position} "
+                        + $"lane1={DescribeLane(marker.m_ConnectedLane1)} lane2={DescribeLane(marker.m_ConnectedLane2)}.");
                     markers++;
                     if (IsLiveLane(marker.m_ConnectedLane1) || IsLiveLane(marker.m_ConnectedLane2)) linked++;
                     if (OnRoad(marker.m_ConnectedLane1) || OnRoad(marker.m_ConnectedLane2)) street++;
                 }
             }
-            Mod.log.Info($"Metro Studio [shaft C2] settled group={group} exit={number} "
+            Mod.log.Info($"Metro Studio [exit marker] settled group={group} exit={number} "
                 + $"markers={markers} withLane={linked} directlyOnRoad={street}.");
 
             bool OnRoad(Entity lane)
-                => IsLiveLane(lane) && EntityManager.HasComponent<Owner>(lane)
-                    && EntityManager.GetComponentData<Owner>(lane).m_Owner == road;
+                => IsLiveLane(lane) && IsRoadEdge(OwnerOf(lane));
         }
 
         private void LogSplitLanes(Entity root, Entity platform, int group, int floor)

@@ -152,6 +152,71 @@ namespace MetroStudio
             }
         }
 
+        // Read only: observe a public sidewalk/path close to the actual stair
+        // mouth. Do not snap the building or split the road to make this link.
+        internal bool TryFindPublicWalk(float3 mouth, out Entity street, out float3 point)
+        {
+            const float radius = 6f;
+            street = Entity.Null;
+            point = default;
+            float best = radius * radius;
+            var tree = _netSearch.GetNetSearchTree(true, out var deps);
+            deps.Complete();
+            using var results = new NativeList<Entity>(16, Allocator.Temp);
+            var query = new EntityIterator
+            {
+                Bounds = new Bounds2(mouth.xz - radius, mouth.xz + radius),
+                Results = results,
+            };
+            tree.Iterate(ref query);
+            _seen.Clear();
+            for (int i = 0; i < results.Length; i++)
+            {
+                var edge = results[i];
+                if (!_seen.Add(edge) || !_em.HasComponent<Edge>(edge) || !_em.HasComponent<Curve>(edge)
+                    || _em.HasComponent<Owner>(edge) || _em.HasComponent<Temp>(edge)
+                    || _em.HasComponent<Deleted>(edge) || IsTunnel(edge)
+                    || !_em.HasBuffer<Game.Net.SubLane>(edge)) continue;
+
+                var centre = _em.GetComponentData<Curve>(edge).m_Bezier;
+                bool road = _em.HasComponent<Road>(edge);
+                var lanes = _em.GetBuffer<Game.Net.SubLane>(edge, true);
+                for (int j = 0; j < lanes.Length; j++)
+                {
+                    var lane = lanes[j].m_SubLane;
+                    if (!_em.HasComponent<Game.Net.PedestrianLane>(lane) || !_em.HasComponent<Curve>(lane)
+                        || _em.HasComponent<Temp>(lane) || _em.HasComponent<Deleted>(lane)) continue;
+                    var flags = _em.GetComponentData<Game.Net.PedestrianLane>(lane).m_Flags;
+                    const PedestrianLaneFlags excluded = PedestrianLaneFlags.Crosswalk | PedestrianLaneFlags.OnWater
+                        | PedestrianLaneFlags.SideConnection | PedestrianLaneFlags.Unsafe;
+                    if ((flags & excluded) != 0 || (flags & PedestrianLaneFlags.AllowMiddle) == 0) continue;
+                    var curve = _em.GetComponentData<Curve>(lane).m_Bezier;
+                    MathUtils.Distance(curve.xz, mouth.xz, out float t);
+                    var candidate = MathUtils.Position(curve, t);
+                    if (!math.all(math.isfinite(candidate))
+                        || !Core.SurfaceLinkPolicy.Fits(math.distance(mouth.xz, candidate.xz), candidate.y - mouth.y))
+                        continue;
+                    float distance = math.distancesq(mouth, candidate);
+                    if (distance >= best) continue;
+
+                    if (road)
+                    {
+                        MathUtils.Distance(centre.xz, candidate.xz, out var roadT);
+                        var crossSection = MathUtils.Position(centre, roadT).xz;
+                        var tangent = math.normalizesafe(MathUtils.Tangent(centre, roadT).xz);
+                        var normal = new float2(-tangent.y, tangent.x);
+                        float side = math.dot(candidate.xz - crossSection, normal);
+                        float mouthSide = math.dot(mouth.xz - crossSection, normal);
+                        if (!Core.SurfaceLinkPolicy.SameRoadSide(side, mouthSide)) continue;
+                    }
+                    street = edge;
+                    point = candidate;
+                    best = distance;
+                }
+            }
+            return street != Entity.Null;
+        }
+
         private bool IsTunnel(Entity edge)
         {
             if (!_em.HasComponent<Composition>(edge)) return false;
