@@ -54,7 +54,10 @@ namespace MetroStudio
         private Entity _probeRoad;
         private bool _splitB1;
         private Entity _splitB1Root;
-        private Entity _splitB1Platform;
+        private readonly Entity[] _splitPlatforms = new Entity[2];
+        private bool _shaftC2;
+        private bool SharedStation => _splitB1 || _shaftC2;
+        private int StreetIndex => _shaftC2 ? 2 : 1;
 
         private const float PedPieceLength = 40f;
         private const float PlatformWalkOffset = 1f;
@@ -89,7 +92,7 @@ namespace MetroStudio
                         bool allowApply = GetAllowApply();
                         Mod.log.Info($"Metro Studio: build group {_groupId}, "
                             + $"{tagged} temporaries tagged, allowApply={allowApply}.");
-                        if (_splitB1 && (!ValidateSplitB1Preview() || !allowApply))
+                        if (SharedStation && (!ValidateSplitB1Preview() || !allowApply))
                         {
                             AbortSplitB1Preview();
                             break;
@@ -136,8 +139,11 @@ namespace MetroStudio
             _expectedPlatforms.Clear();
             _expectedObjects.Clear();
             _probeRoad = Entity.Null;
-            _splitB1Root = _splitB1Platform = Entity.Null;
+            _splitB1Root = Entity.Null;
+            Array.Clear(_splitPlatforms, 0, _splitPlatforms.Length);
+            _shaftRoute = null;
             _splitB1 = !_vanillaProbe && IsSplitB1Layout();
+            _shaftC2 = !_vanillaProbe && IsShaftC2PlatformPlan() && BuilderState.Exits.Count == 1;
             foreach (var p in platforms)
             {
                 Entity prefab = Entity.Null;
@@ -160,6 +166,12 @@ namespace MetroStudio
                     prefab = clones.IsReady(clones.AccessB1Platform)
                         ? clones.AccessB1Platform : Entity.Null;
                     mode = "split-b1";
+                }
+                else if (_shaftC2)
+                {
+                    var module = p.UndergroundIndex == 1 ? clones.ShaftUpperPlatform : clones.ShaftLowerPlatform;
+                    prefab = clones.IsReady(module) ? module : Entity.Null;
+                    mode = "shaft-c2";
                 }
                 else if (p.Surface)
                     prefab = FindPrefab("SubwayStation02");
@@ -210,7 +222,7 @@ namespace MetroStudio
             }
 
             Entity path = Entity.Null;
-            if (_splitB1)
+            if (SharedStation)
             {
                 var exit = BuilderState.Exits.Exits[0];
                 var root = clones.AccessB1Root;
@@ -224,10 +236,19 @@ namespace MetroStudio
                 var origin = new float3((float)exit.X, y, (float)exit.Z);
                 if (!TryCheckProbeRoad(root, origin, (float)exit.AngleDeg))
                 {
-                    RefuseBuild("splitB1Road", "Separate B1 entrance frontage is not snapped to a ground road.");
+                    RefuseBuild("splitB1Road", "Station entrance frontage is not snapped to a ground road.");
                     return;
                 }
                 _expectedObjects.Add((root, origin, (float)exit.AngleDeg));
+                if (_shaftC2)
+                {
+                    path = FindPrefab("Invisible Pedestrian Path");
+                    if (path == Entity.Null || !EntityManager.HasComponent<NetData>(path))
+                    {
+                        RefuseBuild("assetUnavailable", "C2 pedestrian path prefab is unavailable.");
+                        return;
+                    }
+                }
             }
             else if (!_vanillaProbe)
             {
@@ -262,6 +283,11 @@ namespace MetroStudio
                     if (ownedCourses.Count == start)
                         throw new InvalidOperationException($"No authored networks for '{PrefabName(o.Prefab)}'.");
                 }
+                if (_shaftC2 && !TryPrepareShaftC2(path, station, ownedCourses))
+                {
+                    RefuseBuild("shaftRoute", "Cannot keep the C2 corridors underground at these elevations.");
+                    return;
+                }
             }
             catch (Exception e)
             {
@@ -275,17 +301,21 @@ namespace MetroStudio
             BuilderState.Building = true;
             BuilderState.BuildDone = false;
             BuilderState.BuildStatus = "building";
-            if (_splitB1)
+            if (SharedStation)
             {
-                var root = _expectedObjects[1];
-                var module = _expectedObjects[0];
+                var root = _expectedObjects[StreetIndex];
                 EmitObject(root.Prefab, root.Origin, root.Angle);
-                EmitObject(module.Prefab, module.Origin, module.Angle, new OwnerDefinition
+                var ownership = new OwnerDefinition
                 {
                     m_Prefab = root.Prefab,
                     m_Position = root.Origin,
                     m_Rotation = quaternion.RotateY(math.radians(root.Angle)),
-                });
+                };
+                for (int i = 0; i < StreetIndex; i++)
+                {
+                    var module = _expectedObjects[i];
+                    EmitObject(module.Prefab, module.Origin, module.Angle, ownership);
+                }
             }
             else
                 foreach (var o in _expectedObjects)
@@ -294,9 +324,9 @@ namespace MetroStudio
                 EmitOwnedStationCourse(course);
             _emittedObjects = _expectedObjects.Count;
             _expectedPedPrefab = path;
-            // The split pilot uses the engine's inside connection lanes
-            // between station access markers, not free guessed endpoints.
-            _emittedPedSegments = (_vanillaProbe || _splitB1) ? 0 : EmitConnections(path, station);
+            // C1 uses native inside connections; C2 supplies its own
+            // root-owned corridors above. Only legacy plans emit free paths.
+            _emittedPedSegments = (_vanillaProbe || SharedStation) ? 0 : EmitConnections(path, station);
             Mod.log.Info($"Metro Studio [probe] emitted {_emittedObjects} objects, "
                 + $"{ownedCourses.Count} owned subnets and "
                 + $"{_emittedPedSegments} free pedestrian segments (group {_groupId}).");
@@ -579,13 +609,12 @@ namespace MetroStudio
                     EntityManager.SetComponentData(e, member);
                 else
                     EntityManager.AddComponentData(e, member);
-                if ((_vanillaProbe || _splitB1) && EntityManager.HasComponent<Game.Objects.Transform>(e))
+                if ((_vanillaProbe || SharedStation) && EntityManager.HasComponent<Game.Objects.Transform>(e))
                 {
                     int index = FindExpectedObject(e, new HashSet<int>());
-                    if (index == (_splitB1 ? 1 : 0))
+                    if (index == (SharedStation ? StreetIndex : 0))
                         RoadAccessAuditSystem.Log(EntityManager, e, _probeRoad, _groupId, "pre-apply");
-                    if (_splitB1 && index == 0) _splitB1Platform = e;
-                    if (_splitB1 && index == 1) _splitB1Root = e;
+                    ObserveSharedPart(index, e);
                 }
                 tagged++;
             }
@@ -645,11 +674,10 @@ namespace MetroStudio
                         {
                             matchedObjects.Add(index);
                             objects++;
-                            if ((_vanillaProbe && index == 0) || (_splitB1 && index == 1))
+                            if ((_vanillaProbe && index == 0) || (SharedStation && index == StreetIndex))
                                 World.GetOrCreateSystemManaged<RoadAccessAuditSystem>()
                                     .CheckAfterApply(e, _probeRoad, _groupId);
-                            if (_splitB1 && index == 0) _splitB1Platform = e;
-                            if (_splitB1 && index == 1) _splitB1Root = e;
+                            ObserveSharedPart(index, e);
                             // Expected object indices put platforms before entrances.
                             if (index < _expectedPlatforms.Count && InspectPlatformRail(e, index))
                                 platformsWithRail++;
@@ -673,8 +701,9 @@ namespace MetroStudio
                         + "survived Apply; exits are not connected.");
             }
 
-            bool linkedSplit = !_splitB1 || AuditSplitB1AfterApply();
-            bool complete = linkedSplit && objects == _emittedObjects
+            bool linkedSplit = !SharedStation || AuditSplitB1AfterApply();
+            bool shaftOk = !_shaftC2 || AuditShaftC2();
+            bool complete = linkedSplit && shaftOk && objects == _emittedObjects
                 && pedEdges >= _emittedPedSegments
                 && platformsWithRail == _expectedPlatforms.Count;
             AuditGeneratedRails(temporaries: false);
@@ -684,7 +713,7 @@ namespace MetroStudio
             {
                 // The legacy overlay traverses free net nodes only; it
                 // cannot certify this pilot's building-owned inside lanes.
-                if (!_vanillaProbe && !_splitB1) SnapshotBuiltStation();
+                if (!_vanillaProbe && !SharedStation) SnapshotBuiltStation();
                 WriteReceipt(members);
             }
             BuilderState.Building = false;

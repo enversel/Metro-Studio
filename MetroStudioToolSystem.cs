@@ -355,7 +355,8 @@ namespace MetroStudio
             }
 
             bool splitB1Exit = BuilderState.Phase == MetroStudioUISystem.PhaseExit
-                && Mod.Settings?.VanillaB1Probe != true && IsSplitB1PlatformPlan();
+                && Mod.Settings?.VanillaB1Probe != true
+                && (IsSplitB1PlatformPlan() || IsShaftC2PlatformPlan());
             if (splitB1Exit && !_snapSuppressed)
             {
                 var prefab = World.GetOrCreateSystemManaged<StationClonePrefabSystem>().AccessB1Root;

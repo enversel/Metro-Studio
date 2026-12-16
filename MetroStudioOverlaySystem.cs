@@ -205,6 +205,12 @@ namespace MetroStudio
             var diag = Core.WalkDiagnostics.Compute(
                 BuilderState.Plan, BuilderState.Exits, station);
             if (platforms.Count == 0) return;
+            if (Mod.Settings?.VanillaB1Probe != true && MetroStudioToolSystem.IsShaftC2PlatformPlan()
+                && BuilderState.Exits.Count == 1 && station.HasShaft)
+            {
+                DrawShaftPilot(buffer, w, station, platforms);
+                return;
+            }
 
             float topY = float.MinValue, bottomY = float.MaxValue;
             foreach (var p in platforms)
@@ -258,6 +264,28 @@ namespace MetroStudio
                     new Line3.Segment(from, to), w * 1.2f, w * 4f, w * 3f);
                 if (!ok) DrawBrokenMarker(buffer, w, (from + to) * 0.5f);
             }
+        }
+
+        // Schematic only: the build resolves authored access points and
+        // picks a buried orientation against actual terrain before Apply.
+        private static void DrawShaftPilot(OverlayRenderSystem.Buffer buffer, float w,
+            Core.StationPlan station, System.Collections.Generic.IReadOnlyList<Core.PlatformRecord> platforms)
+        {
+            var e = BuilderState.Exits.Exits[0];
+            var upper = new Core.WalkPoint(platforms[0].Centre, platforms[0].GroundY + platforms[0].Depth + 1);
+            var lower = new Core.WalkPoint(platforms[1].Centre, platforms[1].GroundY + platforms[1].Depth + 1);
+            double angle = e.AngleDeg * System.Math.PI / 180.0;
+            var bottom = new Core.WalkPoint(e.Centre + new Core.Vec2(-9.2 * System.Math.Cos(angle),
+                9.2 * System.Math.Sin(angle)), e.GroundY - 6.3);
+            var route = Core.ShaftWalkRoute.Create(bottom, station.Shaft, new Core.Vec2(1, 0),
+                new[] { upper }, new[] { lower });
+            if (route == null) return;
+            float3 ToWorld(Core.WalkPoint p) => new float3((float)p.Xz.X, (float)p.Y, (float)p.Xz.Z);
+            var mouth = new float3((float)e.X, (float)e.GroundY + 1.5f, (float)e.Z);
+            buffer.DrawDashedLine(ExitColor, new Line3.Segment(mouth, ToWorld(bottom)), w, w * 4f, w * 3f);
+            foreach (var leg in route.Legs)
+                buffer.DrawDashedLine(ShaftColor, new Line3.Segment(ToWorld(leg.A), ToWorld(leg.B)),
+                    w * 1.2f, w * 4f, w * 3f);
         }
 
         /// <summary>Red cross + ring marking a broken walk link.</summary>

@@ -46,6 +46,8 @@ namespace MetroStudio
         private const string StopPrefabName = "Integrated Subway Stop - Middle";
         private const string AccessB1RootName = "MetroStudio B1 Street Access";
         private const string AccessB1PlatformName = "MetroStudio B1 Station Platform";
+        private const string ShaftUpperName = "MetroStudio C2 Upper Platform";
+        private const string ShaftLowerName = "MetroStudio C2 Lower Platform";
         private const string VanillaB1CloneName = "MetroStudio B1 Vanilla Comparison";
 
         private PrefabSystem _prefabs;
@@ -60,6 +62,8 @@ namespace MetroStudio
         public Entity AccessB1Root { get; private set; }
         public Entity AccessB1Platform { get; private set; }
         public Entity VanillaB1Clone { get; private set; }
+        public Entity ShaftUpperPlatform { get; private set; }
+        public Entity ShaftLowerPlatform { get; private set; }
         private readonly Dictionary<int, Entity> _depthClones =
             new Dictionary<int, Entity>();
         private readonly Dictionary<int, Entity> _nativeDepthClones = new Dictionary<int, Entity>();
@@ -69,7 +73,8 @@ namespace MetroStudio
         private bool AllRegistered => PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null
             && VanillaB1Clone != Entity.Null && _depthClones.Count >= CloneDepths.Length
             && _nativeDepthClones.Count >= CloneDepths.Length
-            && AccessB1Root != Entity.Null && AccessB1Platform != Entity.Null;
+            && AccessB1Root != Entity.Null && AccessB1Platform != Entity.Null
+            && ShaftUpperPlatform != Entity.Null && ShaftLowerPlatform != Entity.Null;
 
         /// <summary>Depth clone whose track sits at the given
         /// depth with the building origin at ground level, or
@@ -125,6 +130,10 @@ namespace MetroStudio
                     AccessB1Root = FindExisting(AccessB1RootName);
                 if (AccessB1Platform == Entity.Null)
                     AccessB1Platform = FindExisting(AccessB1PlatformName);
+                if (ShaftUpperPlatform == Entity.Null)
+                    ShaftUpperPlatform = FindExisting(ShaftUpperName);
+                if (ShaftLowerPlatform == Entity.Null)
+                    ShaftLowerPlatform = FindExisting(ShaftLowerName);
                 if (VanillaB1Clone == Entity.Null)
                     VanillaB1Clone = FindExisting(VanillaB1CloneName);
                 foreach (int depth in CloneDepths)
@@ -521,12 +530,40 @@ namespace MetroStudio
         {
             if (AccessB1Root == Entity.Null)
                 AccessB1Root = Register(MakeExitClone(vanilla, stationRoot: true));
-            if (AccessB1Root == Entity.Null || AccessB1Platform != Entity.Null
+            if (AccessB1Root == Entity.Null
                 || !_prefabs.TryGetPrefab<BuildingPrefab>(AccessB1Root, out var root)
                 || root == null) return;
+            if (AccessB1Platform == Entity.Null)
+                AccessB1Platform = Register(MakeAccessModule(elevated, AccessB1PlatformName,
+                    -20f, track, vanilla, donor, root, null));
+            if (ShaftUpperPlatform == Entity.Null)
+                ShaftUpperPlatform = Register(MakeAccessModule(elevated, ShaftUpperName,
+                    -20f, track, vanilla, donor, root, 1));
+            if (ShaftLowerPlatform == Entity.Null)
+                ShaftLowerPlatform = Register(MakeAccessModule(elevated, ShaftLowerName,
+                    -30f, track, vanilla, donor, root, 2));
+        }
 
-            var platform = MakePlatformClone(elevated, AccessB1PlatformName,
-                -30f, track, vanilla, donor);
+        private static BuildingPrefab MakeAccessModule(BuildingPrefab source, string name,
+            float depth, NetPrefab track, BuildingPrefab vanilla, ObjectSubNetInfo donor,
+            BuildingPrefab root, int? walkGroup)
+        {
+            var platform = MakePlatformClone(source, name, depth - 10f, track, vanilla, donor);
+            if (walkGroup.HasValue && platform.TryGet<ObjectSubObjects>(out var objects))
+            {
+                // Inside auto-links only pair equal groups. Keep the street
+                // entrance and each floor separate; a real path joins them.
+                for (int i = 0; i < objects.m_SubObjects.Length; i++)
+                {
+                    var info = objects.m_SubObjects[i];
+                    if (info.m_Object == null
+                        || !info.m_Object.TryGet<Game.Prefabs.SpawnLocation>(out var spawn)
+                        || spawn.m_ConnectionType != Game.Prefabs.RouteConnectionType.Pedestrian) continue;
+                    var child = CopySubObject(info, 0f);
+                    child.m_GroupIndex = walkGroup.Value;
+                    objects.m_SubObjects[i] = child;
+                }
+            }
             // The surface root is the only serviced building. ServiceUpgrade
             // makes the native prefab initializer mark this child NoRoadConnection.
             platform.Remove<Workplace>();
@@ -540,7 +577,7 @@ namespace MetroStudio
             upgrade.m_Buildings = new[] { root };
             upgrade.m_UpgradeCost = 0;
             upgrade.m_XPReward = 0;
-            AccessB1Platform = Register(platform);
+            return platform;
         }
 
         private static string NameOf(PrefabBase prefab)

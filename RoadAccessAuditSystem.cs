@@ -3,6 +3,8 @@ using Game;
 using Game.Buildings;
 using Game.Common;
 using Game.Net;
+using Game.Notifications;
+using Game.Prefabs;
 using Game.Routes;
 using Game.Tools;
 using Unity.Entities;
@@ -18,11 +20,11 @@ namespace MetroStudio
         private readonly List<(Entity Building, Entity Road, int Group, int Frame)> _pending
             = new List<(Entity, Entity, int, int)>();
 
-        private readonly List<(Entity Root, Entity Platform, int Group, int Frame)> _splitPending
-            = new List<(Entity, Entity, int, int)>();
+        private readonly List<(Entity Root, Entity Platform, int Group, int Floor, int Frame)> _splitPending
+            = new List<(Entity, Entity, int, int, int)>();
 
-        internal void CheckSplitAfterApply(Entity root, Entity platform, int group)
-            => _splitPending.Add((root, platform, group, UnityEngine.Time.frameCount + 120));
+        internal void CheckSplitAfterApply(Entity root, Entity platform, int group, int floor)
+            => _splitPending.Add((root, platform, group, floor, UnityEngine.Time.frameCount + 120));
 
         internal void CheckAfterApply(Entity building, Entity road, int group)
         {
@@ -46,7 +48,7 @@ namespace MetroStudio
                 if (UnityEngine.Time.frameCount < probe.Frame) continue;
                 _splitPending.RemoveAt(i);
                 if (IsMember(probe.Root, probe.Group) && IsMember(probe.Platform, probe.Group))
-                    LogSplitLanes(probe.Root, probe.Platform, probe.Group);
+                    LogSplitLanes(probe.Root, probe.Platform, probe.Group, probe.Floor);
             }
             for (int i = _pending.Count - 1; i >= 0; i--)
             {
@@ -74,7 +76,7 @@ namespace MetroStudio
                 && !EntityManager.HasComponent<Deleted>(entity)
                 && !EntityManager.HasComponent<Temp>(entity);
 
-        private void LogSplitLanes(Entity root, Entity platform, int group)
+        private void LogSplitLanes(Entity root, Entity platform, int group, int floor)
         {
             var streetMarkers = new HashSet<int>();
             var platformMarkers = new HashSet<int>();
@@ -93,6 +95,7 @@ namespace MetroStudio
                     if (owner == platform)
                     {
                         if (platformMarkers.Add(marker.Index)) platformOnRoot++;
+                        if (floor > 0) LogMarker(root, marker, floor, group);
                     }
                     else if (owner == root && streetMarkers.Add(marker.Index))
                     {
@@ -138,10 +141,54 @@ namespace MetroStudio
                         stopAccess++;
                 }
             }
-            Mod.log.Info($"Metro Studio [split B1] settled group={group} "
+            string label = floor == 0 ? "split B1" : "shaft C2";
+            Mod.log.Info($"Metro Studio [{label}] settled group={group} floor={floor} "
                 + $"entranceMarkers={streetMarkers.Count} withLane={streetLinked} "
                 + $"platformMarkersOnRoot={platformOnRoot} insideWalkLinks={insideLinks} "
                 + $"stops={stops} stopAccess={stopAccess}.");
+            if (floor > 0)
+            {
+                LogWarningTargets(platform, group, floor);
+                if (floor == 1) LogWarningTargets(root, group, 0);
+            }
+        }
+
+        private void LogMarker(Entity root, Entity entity, int floor, int group)
+        {
+            var marker = EntityManager.GetComponentData<Game.Objects.SpawnLocation>(entity);
+            string Describe(Entity lane)
+            {
+                if (!IsLiveLane(lane) || !EntityManager.HasComponent<Owner>(lane)) return "none";
+                var owner = EntityManager.GetComponentData<Owner>(lane).m_Owner;
+                if (EntityManager.HasComponent<Road>(owner)) return $"street:{owner.Index}";
+                if (owner == root) return $"inside:{owner.Index}";
+                if (EntityManager.HasComponent<Owner>(owner)
+                    && EntityManager.GetComponentData<Owner>(owner).m_Owner == root)
+                    return $"owned-network:{owner.Index}";
+                return $"other:{owner.Index}";
+            }
+            Mod.log.Info($"Metro Studio [shaft C2] marker group={group} floor={floor} "
+                + $"entity={entity.Index} walkGroup={marker.m_GroupIndex} "
+                + $"lane1={Describe(marker.m_ConnectedLane1)} lane2={Describe(marker.m_ConnectedLane2)}.");
+        }
+
+        private void LogWarningTargets(Entity owner, int group, int floor)
+        {
+            if (!EntityManager.HasBuffer<IconElement>(owner)) return;
+            var icons = EntityManager.GetBuffer<IconElement>(owner, true);
+            var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
+            for (int i = 0; i < icons.Length; i++)
+            {
+                var icon = icons[i].m_Icon;
+                if (!EntityManager.HasComponent<PrefabRef>(icon)
+                    || !EntityManager.HasComponent<Game.Common.Target>(icon)) continue;
+                var prefab = EntityManager.GetComponentData<PrefabRef>(icon).m_Prefab;
+                string name = prefabs.TryGetPrefab<PrefabBase>(prefab, out var asset) && asset != null
+                    ? asset.name : prefab.Index.ToString();
+                var target = EntityManager.GetComponentData<Game.Common.Target>(icon).m_Target;
+                Mod.log.Info($"Metro Studio [shaft C2] icon group={group} floor={floor} "
+                    + $"owner={owner.Index} icon='{name}' target={target.Index}.");
+            }
         }
 
         internal static Entity Log(EntityManager em, Entity building, Entity expected, int group, string phase)

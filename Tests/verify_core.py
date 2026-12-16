@@ -152,3 +152,49 @@ assert normalize(0 - 5) == 355 and normalize(355 + 5) == 0
 assert normalize(370) == 10
 
 print("Platform plan checks passed.")
+
+# Headless mirror of C2's ramp math and branch topology.
+def c2_geometry(entry, shaft, upper, lower, axis=(1, 0)):
+    dy = upper[1] - lower[1]
+    if dy < 8 or entry[1] <= upper[1]:
+        return None
+    run = max(18, dy * 1.8)
+    top = ((shaft[0] - axis[0]*run/2, shaft[1] - axis[1]*run/2), upper[1])
+    bottom = ((shaft[0] + axis[0]*run/2, shaft[1] + axis[1]*run/2), lower[1])
+    legs = [(top, upper), (bottom, lower), (top, bottom)]
+    d = math.dist(entry[0], top[0])
+    needed = (entry[1] - top[1]) * 1.8
+    if d >= needed:
+        legs.append((entry, top))
+    else:
+        dx, dz = ((top[0][0]-entry[0][0])/d, (top[0][1]-entry[0][1])/d) if d >= 0.01 else axis
+        offset = 0.5 * math.sqrt(max(0, needed*needed-d*d)) + 2
+        knee = (((entry[0][0]+top[0][0])/2-dz*offset,
+                 (entry[0][1]+top[0][1])/2+dx*offset), (entry[1]+top[1])/2)
+        legs.extend([(entry, knee), (knee, top)])
+    return top, bottom, legs
+
+upper = ((9, -20), -19)
+lower = ((11, 22), -29)
+for entry in [((70, 14), -6.3), ((-9, 0), -6.3), ((-8.5, 0), -6.3)]:
+    top, bottom, legs = c2_geometry(entry, (0, 0), upper, lower)
+    assert math.dist(top[0], bottom[0]) > 0
+    assert all(math.dist(a[0], b[0]) >= 1.8 * abs(a[1]-b[1]) - 1e-9 for a, b in legs)
+    graph = {}
+    for a, b in legs:
+        graph.setdefault(a, set()).add(b)
+        graph.setdefault(b, set()).add(a)
+    def reachable(a, ignore=None):
+        seen = {a}
+        queue = [a]
+        for node in queue:
+            for n in graph[node]:
+                if n != ignore and n not in seen:
+                    seen.add(n)
+                    queue.append(n)
+        return seen
+    assert {upper, lower} <= reachable(entry)
+    assert upper in reachable(entry, bottom) and lower not in reachable(entry, bottom)
+    assert lower not in reachable(entry, top)
+assert c2_geometry(((3, 3), -6.3), (0, 0), upper, ((1, 2), -25)) is None
+print("C2 stair grade, dogleg and required shared landings checks passed.")
