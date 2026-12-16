@@ -218,7 +218,7 @@ namespace MetroStudio
                     // The primary entrance is the only serviced station.
                     // Other entrances have their own native sidewalk snap,
                     // without duplicating station services or utility demand.
-                    var prefab = exit.Number == 1 ? clones.AccessB1Root : clones.ExitPrefab;
+                    var prefab = clones.StreetEntrancePrefab(exit.Number);
                     if (!clones.IsReady(prefab)
                         || !TrySampleTerrainY((float)exit.X, (float)exit.Z, out var y))
                     {
@@ -230,16 +230,17 @@ namespace MetroStudio
                     {
                         if (math.distancesq(origin.xz, _expectedObjects[i].Origin.xz) < 4f * 4f)
                         {
-                            RefuseBuild("splitB1Road", $"Exit {exit.Number}: too close to another exit.");
+                            RefuseBuild($"exitSpacing:{exit.Number}", $"Exit {exit.Number}: too close to another exit.");
                             return;
                         }
                     }
-                    if (!TryCheckProbeRoad(prefab, origin, (float)exit.AngleDeg, streetCurb: true))
+                    if (!TryResolveEntranceRoad(prefab, origin, (float)exit.AngleDeg,
+                            out var road, log: true))
                     {
-                        RefuseBuild("splitB1Road", $"Exit {exit.Number}: frontage is not snapped to a ground road.");
+                        RefuseBuild($"exitRoad:{exit.Number}", $"Exit {exit.Number}: frontage is not snapped to a ground road.");
                         return;
                     }
-                    _expectedExitRoads.Add(_probeRoad);
+                    _expectedExitRoads.Add(road);
                     _expectedObjects.Add((prefab, origin, (float)exit.AngleDeg));
                 }
                 if (_shaftC2)
@@ -466,7 +467,7 @@ namespace MetroStudio
                 (float)(z - localX * sin + localZ * cos));
         }
 
-        private bool TryCheckProbeRoad(Entity prefab, float3 origin, float angle, bool streetCurb = false)
+        private bool TryCheckProbeRoad(Entity prefab, float3 origin, float angle)
         {
             int lotDepth = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y;
             if (lotDepth <= 0) return false;
@@ -477,9 +478,7 @@ namespace MetroStudio
             };
             var front = Game.Buildings.BuildingUtils.CalculateFrontPosition(transform, lotDepth);
             _snap ??= new RoadSnap(EntityManager, World);
-            bool snapped = streetCurb
-                ? _snap.TrySnapC2Entrance(front, 0, 2f, out var curb, out double curbAngle, out var road)
-                : _snap.TrySnapBuilding(front, 0, 2f, out curb, out curbAngle, out road);
+            bool snapped = _snap.TrySnapBuilding(front, 0, 2f, out var curb, out double curbAngle, out var road);
             if (!snapped) return false;
 
             // Require the frontage to face that curb, not an unrelated
@@ -494,6 +493,30 @@ namespace MetroStudio
             Mod.log.Info($"Metro Studio [road probe] candidate={road.Index}:{road.Version} "
                 + $"front={front} curb={curb} lotDepth={lotDepth}.");
             return true;
+        }
+
+        private bool TryResolveEntranceRoad(Entity prefab, float3 origin, float angle,
+            out Entity road, bool log = false)
+        {
+            road = Entity.Null;
+            if (!EntityManager.HasComponent<BuildingData>(prefab)) return false;
+            int lotDepth = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y;
+            if (lotDepth <= 0) return false;
+            var transform = new Game.Objects.Transform
+            {
+                m_Position = origin,
+                m_Rotation = quaternion.RotateY(math.radians(angle)),
+            };
+            var front = Game.Buildings.BuildingUtils.CalculateFrontPosition(transform, lotDepth);
+            var facing = math.rotate(transform.m_Rotation, new float3(0, 0, 1)).xz;
+            _snap ??= new RoadSnap(EntityManager, World);
+            bool inner = _snap.TryMatchEntranceFront(front, facing, true, out var curb, out road);
+            bool matched = inner || _snap.TryMatchEntranceFront(front, facing, false, out curb, out road);
+            if (log)
+                Mod.log.Info($"Metro Studio [road probe] entrance='{PrefabName(prefab)}' "
+                    + $"matched={matched} candidate={road.Index}:{road.Version} front={front} "
+                    + $"curb={curb} lotDepth={lotDepth} facing={facing}.");
+            return matched;
         }
 
         private void EmitObject(Entity prefab, float3 position,

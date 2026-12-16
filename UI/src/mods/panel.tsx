@@ -258,8 +258,10 @@ export const MetroStudioPanel = () => {
                       ? t("overlay.probePlan", "The B1 probe needs exactly one underground platform at −20 m.")
                       : buildStatus === "probeRoad"
                         ? t("overlay.probeRoad", "Place the B1 platform again with its entrance snapped to a ground road.")
-                        : buildStatus === "splitB1Road"
-                          ? t("overlay.splitB1Road", "Snap the street entrance to a ground road and try again.")
+                        : buildStatus.startsWith("exitRoad:")
+                          ? t("overlay.exitRoad", "Exit {0} failed the road check. Go back to step 2, right-click to undo through that exit, and place it on a straight sidewalk.", Number(buildStatus.split(":")[1]))
+                          : buildStatus.startsWith("exitSpacing:")
+                            ? t("overlay.exitSpacing", "Exit {0} is too close to another exit. Go back to step 2 and right-click to undo through that exit.", Number(buildStatus.split(":")[1]))
                           : buildStatus === "placementRejected"
                             ? t("overlay.placementRejected", "The game’s placement checks blocked construction. No parts were built. See [placement check] in the mod log.")
                           : buildStatus === "splitB1Preview"

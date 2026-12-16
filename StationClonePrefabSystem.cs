@@ -60,6 +60,7 @@ namespace MetroStudio
         public Entity PlatformPrefab { get; private set; }
         public Entity ExitPrefab { get; private set; }
         public Entity AccessB1Root { get; private set; }
+        public Entity StreetEntrancePrefab(int number) => number == 1 ? AccessB1Root : ExitPrefab;
         public Entity AccessB1Platform { get; private set; }
         public Entity VanillaB1Clone { get; private set; }
         public Entity ShaftUpperPlatform { get; private set; }

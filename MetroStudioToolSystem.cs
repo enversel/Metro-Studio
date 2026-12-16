@@ -6,6 +6,7 @@ using Game.Tools;
 using MetroStudio.Core;
 using Unity.Entities;
 using Unity.Jobs;
+using Unity.Mathematics;
 using UnityEngine.InputSystem;
 using UnityEngine.Scripting;
 
@@ -356,21 +357,17 @@ namespace MetroStudio
                 && Mod.Settings?.VanillaB1Probe != true;
             if (splitB1Exit && !_snapSuppressed)
             {
-                var prefab = World.GetOrCreateSystemManaged<StationClonePrefabSystem>().AccessB1Root;
-                if (prefab != Entity.Null && EntityManager.HasComponent<BuildingData>(prefab))
+                var clones = World.GetOrCreateSystemManaged<StationClonePrefabSystem>();
+                var prefab = clones.StreetEntrancePrefab(BuilderState.Exits.NextNumber);
+                if (prefab != Entity.Null && EntityManager.HasComponent<BuildingData>(prefab)
+                    && (TrySnapEntranceGhost(prefab, cursor, true, out var centre, out var angle)
+                        || TrySnapEntranceGhost(prefab, cursor, false, out centre, out angle)))
                 {
-                    _snap ??= new RoadSnap(EntityManager, World);
-                    int lotDepth = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y;
-                    bool snapped = _snap.TrySnapC2Entrance(cursor, lotDepth, ExitSnapDistance,
-                        out var centre, out double angle, out _);
-                    if (snapped && TrySampleTerrainY(centre.x, centre.z, out var groundY))
-                    {
-                        BuilderState.GhostX = centre.x;
-                        BuilderState.GhostY = groundY;
-                        BuilderState.GhostZ = centre.z;
-                        BuilderState.GhostAngleDeg = angle;
-                        BuilderState.GhostSnapped = true;
-                    }
+                    BuilderState.GhostX = centre.x;
+                    BuilderState.GhostY = centre.y;
+                    BuilderState.GhostZ = centre.z;
+                    BuilderState.GhostAngleDeg = angle;
+                    BuilderState.GhostSnapped = true;
                 }
             }
 
@@ -402,6 +399,20 @@ namespace MetroStudio
                 BuilderState.GhostExitDistance =
                     double.IsInfinity(d) ? -1 : d;
             }
+        }
+
+        private bool TrySnapEntranceGhost(Entity prefab, float3 cursor, bool streetCurb,
+            out float3 centre, out double angle)
+        {
+            _snap ??= new RoadSnap(EntityManager, World);
+            int lotDepth = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y;
+            bool snapped = streetCurb
+                ? _snap.TrySnapC2Entrance(cursor, lotDepth, ExitSnapDistance, out centre, out angle, out var road)
+                : _snap.TrySnapBuilding(cursor, lotDepth, ExitSnapDistance, out centre, out angle, out road);
+            if (!snapped || !TrySampleTerrainY(centre.x, centre.z, out var groundY)) return false;
+            centre.y = groundY;
+            return TryResolveEntranceRoad(prefab, centre, (float)angle, out var checkedRoad)
+                && road == checkedRoad;
         }
 
         private void PlacePlatform()

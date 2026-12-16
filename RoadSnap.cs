@@ -78,9 +78,15 @@ namespace MetroStudio
             => TrySnap(cursor, lotDepth * 8f, maxCurbDistance, true,
                 out centre, out angleDeg, out road, streetCurb: true);
 
+        // Validate the actual native lot front, not the entrance centre.
+        // Filter incompatible streets before choosing the nearest candidate.
+        public bool TryMatchEntranceFront(float3 front, float2 facing, bool streetCurb,
+            out float3 curb, out Entity road)
+            => TrySnap(front, 0f, 2f, true, out curb, out _, out road, streetCurb, facing);
+
         private bool TrySnap(float3 cursor, float footprintWidth, float maxCurbDistance,
             bool buildingFront, out float3 centre, out double angleDeg, out Entity road,
-            bool streetCurb = false)
+            bool streetCurb = false, float2 facing = default)
         {
             centre = cursor;
             angleDeg = 0;
@@ -125,13 +131,13 @@ namespace MetroStudio
                     var g = _em.GetComponentData<EdgeGeometry>(e);
                     float previousDist = bestDist;
                     Consider(g.m_Start.m_Left, cursor, footprintWidth, buildingFront, centreLine,
-                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null);
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null, facing);
                     Consider(g.m_Start.m_Right, cursor, footprintWidth, buildingFront, centreLine,
-                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null);
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null, facing);
                     Consider(g.m_End.m_Left, cursor, footprintWidth, buildingFront, centreLine,
-                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null);
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null, facing);
                     Consider(g.m_End.m_Right, cursor, footprintWidth, buildingFront, centreLine,
-                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null);
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null, facing);
                     if (bestDist < previousDist) road = e;
                 }
 
@@ -160,7 +166,7 @@ namespace MetroStudio
 
         private void Consider(Bezier4x3 curve, float3 cursor,
             float footprintWidth, bool buildingFront, Bezier4x3 centreLine, ref float bestDist, ref bool found,
-            ref float3 bestCentre, ref double bestAngle, Entity curbRoad)
+            ref float3 bestCentre, ref double bestAngle, Entity curbRoad, float2 facing)
         {
             if (!math.all(math.isfinite(curve.a))
                 || !math.all(math.isfinite(curve.d))
@@ -194,6 +200,10 @@ namespace MetroStudio
                 dist = math.distance(cursor.xz, curbPoint.xz);
             }
             if (dist >= bestDist) return;
+            if (math.lengthsq(facing) > 0.5f
+                && (math.dot(facing, -normal) < 0.95f
+                    || math.abs(cursor.y - curbPoint.y) > 2f))
+                return;
             if (buildingFront && footprintWidth > 0f) offset += 0.25f;
             float2 centreXZ = curbPoint.xz + normal * offset;
             bestDist = dist;
