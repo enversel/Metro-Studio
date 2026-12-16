@@ -52,7 +52,6 @@ namespace MetroStudio
         private float _suppressX;
         private float _suppressZ;
         private const float SnapSuppressRadius = 10f;
-        private const float SurfaceSnapDistance = 36f;
         private const float ExitSnapDistance = 28f;
 
         private ProxyAction RotateAction(bool left)
@@ -80,8 +79,7 @@ namespace MetroStudio
         {
             allowUnderground = true;
             requireUnderground = BuilderState.PanelOpen
-                && ((BuilderState.Phase == MetroStudioUISystem.PhasePlatform
-                        && !BuilderState.SurfaceMode)
+                && (BuilderState.Phase == MetroStudioUISystem.PhasePlatform
                     || BuilderState.Phase >= MetroStudioUISystem.PhasePlan);
         }
 
@@ -333,7 +331,7 @@ namespace MetroStudio
             }
 
             bool probePlatform = BuilderState.Phase == MetroStudioUISystem.PhasePlatform
-                && !BuilderState.SurfaceMode && Mod.Settings?.VanillaB1Probe == true;
+                && Mod.Settings?.VanillaB1Probe == true;
             if (probePlatform && !_snapSuppressed)
             {
                 var prefab = FindPrefab("SubwayStation01");
@@ -355,8 +353,7 @@ namespace MetroStudio
             }
 
             bool splitB1Exit = BuilderState.Phase == MetroStudioUISystem.PhaseExit
-                && Mod.Settings?.VanillaB1Probe != true
-                && (IsSplitB1PlatformPlan() || IsShaftC2PlatformPlan());
+                && Mod.Settings?.VanillaB1Probe != true;
             if (splitB1Exit && !_snapSuppressed)
             {
                 var prefab = World.GetOrCreateSystemManaged<StationClonePrefabSystem>().AccessB1Root;
@@ -364,11 +361,8 @@ namespace MetroStudio
                 {
                     _snap ??= new RoadSnap(EntityManager, World);
                     int lotDepth = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y;
-                    bool snapped = IsShaftC2PlatformPlan()
-                        ? _snap.TrySnapC2Entrance(cursor, lotDepth, ExitSnapDistance,
-                            out var centre, out double angle, out _)
-                        : _snap.TrySnapBuilding(cursor, lotDepth, ExitSnapDistance,
-                            out centre, out angle, out _);
+                    bool snapped = _snap.TrySnapC2Entrance(cursor, lotDepth, ExitSnapDistance,
+                        out var centre, out double angle, out _);
                     if (snapped && TrySampleTerrainY(centre.x, centre.z, out var groundY))
                     {
                         BuilderState.GhostX = centre.x;
@@ -381,18 +375,11 @@ namespace MetroStudio
             }
 
             bool wantsSnap = !splitB1Exit && !_snapSuppressed
-                && (BuilderState.Phase == MetroStudioUISystem.PhaseExit
-                    || BuilderState.SurfaceMode);
+                && BuilderState.Phase == MetroStudioUISystem.PhaseExit;
             if (wantsSnap)
             {
                 _snap ??= new RoadSnap(EntityManager, World);
-                float width = BuilderState.Phase == MetroStudioUISystem.PhaseExit
-                    ? (float)ExitRecord.Width
-                    : MetroStudioOverlaySystem.SurfacePlatformWidth;
-                float maxDist = BuilderState.Phase == MetroStudioUISystem.PhaseExit
-                    ? ExitSnapDistance
-                    : SurfaceSnapDistance;
-                if (_snap.TrySnap(cursor, width, maxDist,
+                if (_snap.TrySnap(cursor, (float)ExitRecord.Width, ExitSnapDistance,
                         out var centre, out double angle))
                 {
                     BuilderState.GhostX = centre.x;
@@ -421,21 +408,18 @@ namespace MetroStudio
         {
             BuilderState.InvalidateStation();
             var placed = BuilderState.Plan.TryAdd(
-                BuilderState.SurfaceMode,
+                false,
                 BuilderState.GhostX, BuilderState.GhostZ,
                 BuilderState.GhostY, BuilderState.GhostAngleDeg);
             if (placed != null)
-                Mod.log.Info(placed.Surface
-                    ? $"Metro Studio: surface platform placed at {placed.Centre}, {placed.AngleDeg:F0}°{(BuilderState.GhostSnapped ? " (road-snapped)" : "")}."
-                    : $"Metro Studio: underground platform {placed.UndergroundIndex} placed at {placed.Centre}, {placed.AngleDeg:F0}°, depth {placed.Depth:F0} m.");
+                Mod.log.Info($"Metro Studio: underground platform {placed.UndergroundIndex} placed at {placed.Centre}, {placed.AngleDeg:F0}°, depth {placed.Depth:F0} m.");
             else
-                Mod.log.Info(BuilderState.SurfaceMode
-                    ? "Metro Studio: surface platform already placed (right-click to undo)."
-                    : "Metro Studio: underground platform limit reached (right-click to undo).");
+                Mod.log.Info("Metro Studio: underground platform limit reached (right-click to undo).");
         }
 
         private void PlaceExit()
         {
+            if (Mod.Settings?.VanillaB1Probe != true && !BuilderState.GhostSnapped) return;
             double distance = BuilderState.GhostExitDistance < 0
                 ? double.PositiveInfinity
                 : BuilderState.GhostExitDistance;

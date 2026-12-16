@@ -28,12 +28,10 @@ namespace MetroStudio
 
         private ValueBinding<bool> _panelOpen;
         private ValueBinding<int> _phase;
-        private ValueBinding<bool> _surfaceMode;
         private ValueBinding<int> _platformCount;
         private ValueBinding<int> _exitCount;
         private ValueBinding<bool> _canAdvance;
         private ValueBinding<int> _undergroundCount;
-        private ValueBinding<bool> _hasSurface;
         private ValueBinding<int> _nextDepth;
         private ValueBinding<int> _angleDeg;
         private ValueBinding<int> _nextExitNumber;
@@ -55,12 +53,10 @@ namespace MetroStudio
 
             AddBinding(_panelOpen = new ValueBinding<bool>(Group, "PanelOpen", false));
             AddBinding(_phase = new ValueBinding<int>(Group, "Phase", PhasePlatform));
-            AddBinding(_surfaceMode = new ValueBinding<bool>(Group, "SurfaceMode", false));
             AddBinding(_platformCount = new ValueBinding<int>(Group, "PlatformCount", 0));
             AddBinding(_exitCount = new ValueBinding<int>(Group, "ExitCount", 0));
             AddBinding(_canAdvance = new ValueBinding<bool>(Group, "CanAdvance", false));
             AddBinding(_undergroundCount = new ValueBinding<int>(Group, "UndergroundCount", 0));
-            AddBinding(_hasSurface = new ValueBinding<bool>(Group, "HasSurface", false));
             AddBinding(_nextDepth = new ValueBinding<int>(Group, "NextDepth", -20));
             AddBinding(_angleDeg = new ValueBinding<int>(Group, "AngleDeg", 0));
             AddBinding(_nextExitNumber = new ValueBinding<int>(Group, "NextExitNumber", 1));
@@ -77,7 +73,6 @@ namespace MetroStudio
 
             AddBinding(new TriggerBinding(Group, "TogglePanel", TogglePanel));
             AddBinding(new TriggerBinding<bool>(Group, "SetPanelOpen", SetPanelOpen));
-            AddBinding(new TriggerBinding<bool>(Group, "SetSurfaceMode", SetSurfaceMode));
             AddBinding(new TriggerBinding(Group, "NextPhase", NextPhase));
             AddBinding(new TriggerBinding(Group, "PreviousPhase", PreviousPhase));
             AddBinding(new TriggerBinding(Group, "ResetPlan", ResetPlan));
@@ -96,8 +91,6 @@ namespace MetroStudio
             // phase/mode back into the bindings.
             if (_phase.value != BuilderState.Phase)
                 _phase.Update(BuilderState.Phase);
-            if (_surfaceMode.value != BuilderState.SurfaceMode)
-                _surfaceMode.Update(BuilderState.SurfaceMode);
             SyncCounts();
         }
 
@@ -109,8 +102,6 @@ namespace MetroStudio
                 _platformCount.Update(plan.TotalCount);
             if (_undergroundCount.value != plan.UndergroundCount)
                 _undergroundCount.Update(plan.UndergroundCount);
-            if (_hasSurface.value != plan.HasSurface)
-                _hasSurface.Update(plan.HasSurface);
             int nextDepth = (int)System.Math.Round(plan.NextUndergroundDepth);
             if (_nextDepth.value != nextDepth) _nextDepth.Update(nextDepth);
             int angle = (int)System.Math.Round(BuilderState.AngleDeg);
@@ -163,18 +154,8 @@ namespace MetroStudio
                 // closing the panel does not lose work.
                 _phase.Update(PhasePlatform);
                 BuilderState.Phase = PhasePlatform;
-                _surfaceMode.Update(false);
-                BuilderState.SurfaceMode = false;
                 SyncCounts();
             }
-            SyncToolActivation();
-        }
-
-        private void SetSurfaceMode(bool surface)
-        {
-            if (_phase.value != PhasePlatform) return;
-            if (_surfaceMode.value != surface) _surfaceMode.Update(surface);
-            BuilderState.SurfaceMode = surface;
             SyncToolActivation();
         }
 
@@ -207,8 +188,6 @@ namespace MetroStudio
             _exitCount.Update(0);
             _phase.Update(PhasePlatform);
             BuilderState.Phase = PhasePlatform;
-            _surfaceMode.Update(false);
-            BuilderState.SurfaceMode = false;
             SyncCounts();
             SyncToolActivation();
             Mod.log.Info("Metro Studio: plan reset.");

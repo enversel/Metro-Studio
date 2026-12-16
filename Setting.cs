@@ -42,7 +42,7 @@ namespace MetroStudio
 
         /// <summary>Vertical spacing between underground platform levels, metres.</summary>
         [SettingsUISection(TabGeneral, GroupStation)]
-        [SettingsUISlider(min = 5, max = 20, step = 1, scalarMultiplier = 1)]
+        [SettingsUISlider(min = 10, max = 20, step = 5, scalarMultiplier = 1)]
         public int DepthStep { get; set; } = 10;
 
         /// <summary>Build only one untouched vanilla -20 m station as a diagnostic control.</summary>

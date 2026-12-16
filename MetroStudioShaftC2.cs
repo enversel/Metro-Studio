@@ -15,13 +15,6 @@ namespace MetroStudio
     {
         private ShaftWalkRoute _shaftRoute;
 
-        internal static bool IsShaftC2PlatformPlan()
-        {
-            var p = BuilderState.Plan.Platforms;
-            return p.Count == 2 && !p[0].Surface && !p[1].Surface
-                && Math.Abs(p[0].Depth + 20) <= 0.01 && Math.Abs(p[1].Depth + 30) <= 0.01;
-        }
-
         private static float3 WorldPoint(WalkPoint point)
             => new float3((float)point.Xz.X, (float)point.Y, (float)point.Xz.Z);
         private static WalkPoint ReadPoint(float3 point)
@@ -56,21 +49,32 @@ namespace MetroStudio
             return ordered;
         }
 
-        private bool TryPrepareShaftC2(Entity path, StationPlan station, List<OwnedStationCourse> courses)
+        private readonly List<WalkPoint> _shaftMouths = new List<WalkPoint>();
+
+        private bool TryPrepareShaftC2(Entity path, StationPlan station,
+            List<OwnedStationCourse> ramps, List<OwnedStationCourse> courses)
         {
-            if (!station.HasShaft) return false;
-            var root = _expectedObjects[StreetIndex];
-            var ramp = courses.Find(c => c.Prefab == path && c.Owner.m_Prefab == root.Prefab);
-            if (ramp.Prefab == Entity.Null) return false;
-            var a = ramp.Course.m_StartPosition.m_Position;
-            var b = ramp.Course.m_EndPosition.m_Position;
-            var exitBottom = ReadPoint(a.y < b.y ? a : b);
-            var upper = ReadPlatformAccessPoints(0);
-            var lower = ReadPlatformAccessPoints(1);
-            if (upper.Count == 0 || lower.Count == 0)
+            if (!station.HasShaft || ramps.Count != _expectedExitRoads.Count || ramps.Count == 0) return false;
+            var bottoms = new List<WalkPoint>();
+            var floors = new List<List<WalkPoint>>();
+            _shaftMouths.Clear();
+            foreach (var ramp in ramps)
             {
-                Mod.log.Warn($"Metro Studio [shaft C2] access markers B1={upper.Count} B2={lower.Count}.");
-                return false;
+                var a = ramp.Course.m_StartPosition.m_Position;
+                var b = ramp.Course.m_EndPosition.m_Position;
+                if (math.abs(a.y - b.y) < 0.5f) return false;
+                bottoms.Add(ReadPoint(a.y < b.y ? a : b));
+                _shaftMouths.Add(ReadPoint(a.y < b.y ? b : a));
+            }
+            for (int i = 0; i < StreetIndex; i++)
+            {
+                var markers = ReadPlatformAccessPoints(i);
+                if (markers.Count == 0)
+                {
+                    Mod.log.Warn($"Metro Studio [shaft C2] no access markers for floor {i + 1}.");
+                    return false;
+                }
+                floors.Add(markers);
             }
 
             // Try a small set of approach directions. Choose the shortest
@@ -80,8 +84,8 @@ namespace MetroStudio
             for (int i = 0; i < 8; i++)
             {
                 double angle = i * Math.PI / 4;
-                var candidate = ShaftWalkRoute.Create(exitBottom, station.Shaft,
-                    new Vec2(Math.Cos(angle), Math.Sin(angle)), upper, lower);
+                var candidate = ShaftWalkRoute.Create(bottoms, station.Shaft,
+                    new Vec2(Math.Cos(angle), Math.Sin(angle)), floors);
                 if (candidate == null) continue;
                 double total = 0;
                 bool buried = true;
@@ -117,14 +121,13 @@ namespace MetroStudio
                 var q = WorldPoint(leg.B);
                 int segments = Math.Max(1, (int)Math.Ceiling(math.distance(p, q) / PedPieceLength));
                 for (int i = 0; i < segments; i++)
-                    courses.Add(MakeShaftCourse(path, ramp.Owner,
+                    courses.Add(MakeShaftCourse(path, ramps[0].Owner,
                         i == 0 ? p : math.lerp(p, q, (float)i / segments),
                         i + 1 == segments ? q : math.lerp(p, q, (float)(i + 1) / segments)));
                 count += segments;
             }
             Mod.log.Info($"Metro Studio [shaft C2] planned {count} owned walk pieces, "
-                + $"entry={WorldPoint(best.Entry)} upper={WorldPoint(best.Upper)} lower={WorldPoint(best.Lower)} "
-                + $"B1={WorldPoint(best.UpperAccess)} B2={WorldPoint(best.LowerAccess)}.");
+                + $"entrances={best.Entries.Count} floors={best.Landings.Count}.");
             return true;
         }
 
@@ -216,23 +219,37 @@ namespace MetroStudio
             }
 
             var route = _shaftRoute;
-            var upper = Match(route.Upper);
-            var lower = Match(route.Lower);
-            bool entry = Reaches(Match(route.Entry), upper);
-            bool shaft = upper != lower && Reaches(upper, lower);
-            bool reachesUpper = Reaches(upper, Match(route.UpperAccess));
-            bool reachesLower = Reaches(lower, Match(route.LowerAccess));
+            if (route == null || route.Landings.Count == 0) return false;
+            var hub = Match(route.Landings[0]);
+            var visitedLandings = new HashSet<Entity>();
+            int exits = 0, floors = 0;
+            for (int i = 0; i < route.Entries.Count; i++)
+            {
+                var mouth = Match(_shaftMouths[i]);
+                var bottom = Match(route.Entries[i]);
+                bool good = mouth != bottom && Reaches(mouth, bottom) && Reaches(bottom, hub);
+                if (good) exits++;
+                Mod.log.Info($"Metro Studio [shaft C2] exit={i + 1} rampToHub={good}.");
+            }
+            for (int i = 0; i < route.Landings.Count; i++)
+            {
+                var landing = Match(route.Landings[i]);
+                bool good = visitedLandings.Add(landing)
+                    && Reaches(hub, landing) && Reaches(landing, Match(route.Accesses[i]));
+                if (good) floors++;
+                Mod.log.Info($"Metro Studio [shaft C2] floor={i + 1} hubToPlatform={good}.");
+            }
             bool separateRail = AuditIndependentRail();
             Mod.log.Info($"Metro Studio [shaft C2] group={_groupId} ownedWalkEdges={links} "
-                + $"entryToUpper={entry} shaft={shaft} upperAccess={reachesUpper} lowerAccess={reachesLower} "
+                + $"exitPaths={exits}/{route.Entries.Count} floorPaths={floors}/{route.Landings.Count} "
                 + $"independentRail={separateRail}.");
-            return entry && shaft && reachesUpper && reachesLower && separateRail;
+            return exits == route.Entries.Count && floors == route.Landings.Count && separateRail;
         }
 
         private bool AuditIndependentRail()
         {
             var seen = new HashSet<Entity>();
-            for (int floor = 0; floor < 2; floor++)
+            for (int floor = 0; floor < StreetIndex; floor++)
             {
                 var platform = _splitPlatforms[floor];
                 if (!EntityManager.HasBuffer<Game.Net.SubNet>(platform)) return false;

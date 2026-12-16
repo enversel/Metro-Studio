@@ -214,8 +214,8 @@ namespace MetroStudio
             for (int i = 0; i < lanes.Length; i++)
             {
                 var lane = lanes[i].m_SubLane;
-                bool car = _em.HasComponent<CarLane>(lane);
-                bool walk = _em.HasComponent<PedestrianLane>(lane);
+                bool car = _em.HasComponent<Game.Net.CarLane>(lane);
+                bool walk = _em.HasComponent<Game.Net.PedestrianLane>(lane);
                 if ((!car && !walk) || !_em.HasComponent<Curve>(lane)) continue;
                 var curve = _em.GetComponentData<Curve>(lane).m_Bezier;
                 MathUtils.Distance(curve.xz, outerPoint.xz, out float t);

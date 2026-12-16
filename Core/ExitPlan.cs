@@ -47,11 +47,12 @@ namespace MetroStudio.Core
     /// </summary>
     public sealed class ExitPlan
     {
+        public const int HardLimit = 12;
         private readonly List<ExitRecord> _exits = new List<ExitRecord>();
 
         public IReadOnlyList<ExitRecord> Exits => _exits;
         public int Count => _exits.Count;
-        public int MaxExits { get; private set; } = 12;
+        public int MaxExits { get; private set; } = HardLimit;
         public double MaxDistance { get; private set; } = 200.0;
 
         public int NextNumber => _exits.Count + 1;
@@ -59,7 +60,7 @@ namespace MetroStudio.Core
 
         public void SetLimits(int maxExits, double maxDistance)
         {
-            MaxExits = Math.Max(1, Math.Min(12, maxExits));
+            MaxExits = Math.Max(1, Math.Min(HardLimit, maxExits));
             MaxDistance = Math.Max(1.0, maxDistance);
         }
 

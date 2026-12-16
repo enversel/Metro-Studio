@@ -16,8 +16,8 @@ namespace MetroStudio
     /// </summary>
     internal sealed partial class RoadAccessAuditSystem : GameSystemBase
     {
-        private readonly List<(Entity Building, Entity Road, int Group, int Frame)> _pending
-            = new List<(Entity, Entity, int, int)>();
+        private readonly List<(Entity Building, Entity Road, int Group, int Frame, int Exit)> _pending
+            = new List<(Entity, Entity, int, int, int)>();
 
         private readonly List<(Entity Root, Entity Platform, int Group, int Floor, int Frame)> _splitPending
             = new List<(Entity, Entity, int, int, int)>();
@@ -25,7 +25,7 @@ namespace MetroStudio
         internal void CheckSplitAfterApply(Entity root, Entity platform, int group, int floor)
             => _splitPending.Add((root, platform, group, floor, UnityEngine.Time.frameCount + 120));
 
-        internal void CheckAfterApply(Entity building, Entity road, int group)
+        internal void CheckAfterApply(Entity building, Entity road, int group, int exit = 0)
         {
             var actual = Log(EntityManager, building, road, group, "post-apply");
             if (actual == Entity.Null && EntityManager.HasComponent<Building>(building)
@@ -36,7 +36,7 @@ namespace MetroStudio
                 // becomes a live building. Do not touch the shared road.
                 EntityManager.AddComponent<Updated>(building);
             }
-            _pending.Add((building, road, group, UnityEngine.Time.frameCount + 120));
+            _pending.Add((building, road, group, UnityEngine.Time.frameCount + 120, exit));
         }
 
         protected override void OnUpdate()
@@ -60,6 +60,7 @@ namespace MetroStudio
                     || EntityManager.GetComponentData<MetroStationMember>(probe.Building).GroupId != probe.Group)
                     continue;
                 Log(EntityManager, probe.Building, probe.Road, probe.Group, "settled");
+                if (probe.Exit > 0) LogExitAccess(probe.Building, probe.Road, probe.Group, probe.Exit);
             }
         }
 
@@ -74,6 +75,30 @@ namespace MetroStudio
                 && EntityManager.HasComponent<Lane>(entity)
                 && !EntityManager.HasComponent<Deleted>(entity)
                 && !EntityManager.HasComponent<Temp>(entity);
+
+        private void LogExitAccess(Entity exit, Entity road, int group, int number)
+        {
+            int markers = 0, linked = 0, street = 0;
+            if (EntityManager.HasBuffer<Game.Objects.SubObject>(exit))
+            {
+                var children = EntityManager.GetBuffer<Game.Objects.SubObject>(exit, true);
+                for (int i = 0; i < children.Length; i++)
+                {
+                    var child = children[i].m_SubObject;
+                    if (!EntityManager.HasComponent<Game.Objects.SpawnLocation>(child)) continue;
+                    var marker = EntityManager.GetComponentData<Game.Objects.SpawnLocation>(child);
+                    markers++;
+                    if (IsLiveLane(marker.m_ConnectedLane1) || IsLiveLane(marker.m_ConnectedLane2)) linked++;
+                    if (OnRoad(marker.m_ConnectedLane1) || OnRoad(marker.m_ConnectedLane2)) street++;
+                }
+            }
+            Mod.log.Info($"Metro Studio [shaft C2] settled group={group} exit={number} "
+                + $"markers={markers} withLane={linked} directlyOnRoad={street}.");
+
+            bool OnRoad(Entity lane)
+                => IsLiveLane(lane) && EntityManager.HasComponent<Owner>(lane)
+                    && EntityManager.GetComponentData<Owner>(lane).m_Owner == road;
+        }
 
         private void LogSplitLanes(Entity root, Entity platform, int group, int floor)
         {

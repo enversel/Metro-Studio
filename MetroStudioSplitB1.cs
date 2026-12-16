@@ -21,8 +21,12 @@ namespace MetroStudio
         private void ObserveSharedPart(int index, Entity e)
         {
             if (!SharedStation || index < 0) return;
-            if (index == StreetIndex) _splitB1Root = e;
-            else if (index < StreetIndex) _splitPlatforms[index] = e;
+            if (index < StreetIndex) _splitPlatforms[index] = e;
+            else
+            {
+                _sharedExits[index - StreetIndex] = e;
+                if (index == StreetIndex) _splitB1Root = e;
+            }
         }
 
         private bool HasNativeSplitOwner(Entity platform, Entity root)
@@ -37,12 +41,25 @@ namespace MetroStudio
             bool ownerOk = true;
             for (int i = 0; i < StreetIndex; i++)
                 ownerOk &= HasNativeSplitOwner(_splitPlatforms[i], _splitB1Root);
-            bool roadOk = _splitB1Root != Entity.Null && EntityManager.Exists(_splitB1Root)
-                && EntityManager.HasComponent<Game.Buildings.Building>(_splitB1Root)
-                && EntityManager.GetComponentData<Game.Buildings.Building>(_splitB1Root).m_RoadEdge == _probeRoad;
+            bool roadOk = SharedExitRoadsMatch();
             Mod.log.Info($"Metro Studio [{SharedLogLabel}] preview group={_groupId} "
                 + $"owner={ownerOk} road={roadOk}.");
             return ownerOk && roadOk;
+        }
+
+        private bool SharedExitRoadsMatch()
+        {
+            bool all = true;
+            for (int i = 0; i < _expectedExitRoads.Count; i++)
+            {
+                var exit = _sharedExits[i];
+                bool match = exit != Entity.Null && EntityManager.Exists(exit)
+                    && EntityManager.HasComponent<Game.Buildings.Building>(exit)
+                    && EntityManager.GetComponentData<Game.Buildings.Building>(exit).m_RoadEdge == _expectedExitRoads[i];
+                if (!match) Mod.log.Warn($"Metro Studio [road probe] exit={i + 1} connected=False.");
+                all &= match;
+            }
+            return all;
         }
 
         // Read native preview results only. Never enable Anarchy or clear Error.
@@ -110,7 +127,7 @@ namespace MetroStudio
 
         private bool AuditSplitB1AfterApply()
         {
-            bool complete = true;
+            bool complete = SharedExitRoadsMatch();
             for (int floor = 0; floor < StreetIndex; floor++)
             {
                 var platform = _splitPlatforms[floor];

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useValue } from "cs2/api";
 import {
-  angleDeg$,
   canAdvance$,
   exitCount$,
   exitDistance$,
@@ -9,7 +8,6 @@ import {
   exitSnapped$,
   maxExits$,
   nextExitNumber$,
-  hasSurface$,
   nextDepth$,
   nextPhase,
   panelOpen$,
@@ -18,8 +16,6 @@ import {
   previousPhase,
   resetPlan,
   setPanelOpen,
-  setSurfaceMode,
-  surfaceMode$,
   undergroundCount$,
   validationOk$,
   validationCode$,
@@ -89,14 +85,11 @@ export const MetroStudioPanel = () => {
   const t = useText();
   const open = useValue(panelOpen$);
   const phase = useValue(phase$);
-  const surface = useValue(surfaceMode$);
   const platforms = useValue(platformCount$);
   const exits = useValue(exitCount$);
   const canAdvance = useValue(canAdvance$);
   const underground = useValue(undergroundCount$);
-  const hasSurface = useValue(hasSurface$);
   const nextDepth = useValue(nextDepth$);
-  const angle = useValue(angleDeg$);
   const nextExit = useValue(nextExitNumber$);
   const exitDistance = useValue(exitDistance$);
   const exitSnapped = useValue(exitSnapped$);
@@ -219,47 +212,10 @@ export const MetroStudioPanel = () => {
       </div>
 
       {phase === 1 && (
-        <div className={styles.modeRow}>
-          <button
-            className={
-              surface
-                ? `${styles.modeButton} ${styles.modeSelected}`
-                : styles.modeButton
-            }
-            onMouseDown={(e) => { e.stopPropagation(); endDrag(); }}
-            onClick={(e) => {
-              e.stopPropagation();
-              setSurfaceMode(true);
-            }}
-          >
-            {t("overlay.surface", "Surface")}
-          </button>
-          <button
-            className={
-              !surface
-                ? `${styles.modeButton} ${styles.modeSelected}`
-                : styles.modeButton
-            }
-            onMouseDown={(e) => { e.stopPropagation(); endDrag(); }}
-            onClick={(e) => {
-              e.stopPropagation();
-              setSurfaceMode(false);
-            }}
-          >
-            {t("overlay.underground", "Underground")}
-          </button>
-        </div>
-      )}
-
-      {phase === 1 && (
         <div className={styles.hint}>
-          {surface
-            ? hasSurface
-              ? t("overlay.surfacePlaced", "Surface platform placed. Right-click to undo.")
-              : t("overlay.nextSurface", "Placing: surface platform ({0}°). Q/E rotate, click to place, right-click to undo.", angle)
-            : underground >= 4
-              ? t("overlay.undergroundFull", "Underground platforms full (4). Right-click to undo.")
-              : t("overlay.nextUnderground", "Placing: underground platform {0} ({1} m). Q/E rotate, click to place, right-click to undo.", underground + 1, nextDepth)}
+          {underground >= 4 || nextDepth < -50
+            ? t("overlay.undergroundFull", "No more underground platforms fit at these depths. Right-click to undo.")
+            : t("overlay.nextUnderground", "Placing: underground platform {0} ({1} m). Q/E rotate, click to place, right-click to undo.", underground + 1, nextDepth)}
         </div>
       )}
 
@@ -269,6 +225,7 @@ export const MetroStudioPanel = () => {
             ? t("overlay.exitsFull", "Exits full ({0}). Right-click to undo.", maxExits)
             : exitDistance > exitMaxDistance
               ? t("overlay.exitTooFar", "Exit {0}: {1} m from nearest platform (max {2} m). Move closer.", nextExit, exitDistance, exitMaxDistance)
+              : !exitSnapped ? t("overlay.snapExit", "Move the cursor to a sidewalk on a ground road to place an exit.")
               : t("overlay.nextExit", "Placing: exit {0} ({1} m to nearest platform{2}). Click to place, right-click to undo.", nextExit, Math.max(0, exitDistance), exitSnapped ? t("overlay.exitSnapped", ", sidewalk-snapped") : "")}
         </div>
       )}

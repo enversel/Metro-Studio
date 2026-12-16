@@ -112,19 +112,15 @@ namespace MetroStudio
                 if (BuilderState.Phase == MetroStudioUISystem.PhasePlatform
                     && BuilderState.CursorValid)
                 {
-                    bool canAdd = BuilderState.Plan.CanAdd(BuilderState.SurfaceMode);
+                    bool canAdd = BuilderState.Plan.CanAdd(false);
                     DrawFootprint(buffer, w,
                         new float3(BuilderState.GhostX, BuilderState.GhostY + 0.5f, BuilderState.GhostZ),
                         (float)BuilderState.GhostAngleDeg,
                         canAdd ? GhostOk : GhostFull,
                         dashed: false,
-                        length: BuilderState.SurfaceMode
-                            ? SurfacePlatformLength
-                            : UndergroundPlatformLength,
-                        width: BuilderState.SurfaceMode
-                            ? SurfacePlatformWidth
-                            : UndergroundPlatformWidth);
-                    if (!BuilderState.SurfaceMode)
+                        length: UndergroundPlatformLength,
+                        width: UndergroundPlatformWidth);
+                    if (BuilderState.Plan.NextUndergroundDepth >= Core.PlatformPlan.MinDepth)
                         DrawCuboid(buffer, w,
                             new float3(BuilderState.GhostX, BuilderState.GhostY, BuilderState.GhostZ),
                             (float)BuilderState.GhostAngleDeg,
@@ -205,12 +201,10 @@ namespace MetroStudio
             var diag = Core.WalkDiagnostics.Compute(
                 BuilderState.Plan, BuilderState.Exits, station);
             if (platforms.Count == 0) return;
-            if (Mod.Settings?.VanillaB1Probe != true && MetroStudioToolSystem.IsShaftC2PlatformPlan()
-                && BuilderState.Exits.Count == 1 && station.HasShaft)
-            {
-                DrawShaftPilot(buffer, w, station, platforms);
+            if (Mod.Settings?.VanillaB1Probe != true && BuilderState.Exits.Count > 0
+                && (platforms.Count > 1 || BuilderState.Exits.Count > 1) && station.HasShaft
+                && DrawSharedShaft(buffer, w, station, platforms))
                 return;
-            }
 
             float topY = float.MinValue, bottomY = float.MaxValue;
             foreach (var p in platforms)
@@ -268,24 +262,33 @@ namespace MetroStudio
 
         // Schematic only: the build resolves authored access points and
         // picks a buried orientation against actual terrain before Apply.
-        private static void DrawShaftPilot(OverlayRenderSystem.Buffer buffer, float w,
+        private static bool DrawSharedShaft(OverlayRenderSystem.Buffer buffer, float w,
             Core.StationPlan station, System.Collections.Generic.IReadOnlyList<Core.PlatformRecord> platforms)
         {
-            var e = BuilderState.Exits.Exits[0];
-            var upper = new Core.WalkPoint(platforms[0].Centre, platforms[0].GroundY + platforms[0].Depth + 1);
-            var lower = new Core.WalkPoint(platforms[1].Centre, platforms[1].GroundY + platforms[1].Depth + 1);
-            double angle = e.AngleDeg * System.Math.PI / 180.0;
-            var bottom = new Core.WalkPoint(e.Centre + new Core.Vec2(-9.2 * System.Math.Cos(angle),
-                9.2 * System.Math.Sin(angle)), e.GroundY - 6.3);
-            var route = Core.ShaftWalkRoute.Create(bottom, station.Shaft, new Core.Vec2(1, 0),
-                new[] { upper }, new[] { lower });
-            if (route == null) return;
+            var entries = new List<Core.WalkPoint>();
+            var mouths = new List<float3>();
+            var floors = new List<List<Core.WalkPoint>>();
+            foreach (var p in platforms)
+                floors.Add(new List<Core.WalkPoint>
+                {
+                    new Core.WalkPoint(p.Centre, p.GroundY + p.Depth + 1)
+                });
+            foreach (var e in BuilderState.Exits.Exits)
+            {
+                double angle = e.AngleDeg * System.Math.PI / 180.0;
+                entries.Add(new Core.WalkPoint(e.Centre + new Core.Vec2(-9.2 * System.Math.Cos(angle),
+                    9.2 * System.Math.Sin(angle)), e.GroundY - 6.3));
+                mouths.Add(new float3((float)e.X, (float)e.GroundY + 1.5f, (float)e.Z));
+            }
+            var route = Core.ShaftWalkRoute.Create(entries, station.Shaft, new Core.Vec2(1, 0), floors);
+            if (route == null) return false;
             float3 ToWorld(Core.WalkPoint p) => new float3((float)p.Xz.X, (float)p.Y, (float)p.Xz.Z);
-            var mouth = new float3((float)e.X, (float)e.GroundY + 1.5f, (float)e.Z);
-            buffer.DrawDashedLine(ExitColor, new Line3.Segment(mouth, ToWorld(bottom)), w, w * 4f, w * 3f);
+            for (int i = 0; i < entries.Count; i++)
+                buffer.DrawDashedLine(ExitColor, new Line3.Segment(mouths[i], ToWorld(entries[i])), w, w * 4f, w * 3f);
             foreach (var leg in route.Legs)
                 buffer.DrawDashedLine(ShaftColor, new Line3.Segment(ToWorld(leg.A), ToWorld(leg.B)),
                     w * 1.2f, w * 4f, w * 3f);
+            return true;
         }
 
         /// <summary>Red cross + ring marking a broken walk link.</summary>
@@ -509,7 +512,7 @@ namespace MetroStudio
             var ghost = new List<(float3 centre, float angle, float depth)>();
             Color ghostColor = new Color(0.45f, 0.85f, 1f, 0.30f);
             if (BuilderState.Phase == MetroStudioUISystem.PhasePlatform
-                && BuilderState.CursorValid && !BuilderState.SurfaceMode)
+                && BuilderState.CursorValid)
             {
                 ghost.Add((new float3(BuilderState.GhostX, BuilderState.GhostY, BuilderState.GhostZ),
                     (float)BuilderState.GhostAngleDeg,

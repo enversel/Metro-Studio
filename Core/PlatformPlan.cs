@@ -42,8 +42,8 @@ namespace MetroStudio.Core
     /// Phase-1 platform plan (docs/DESIGN.md §2.2, §2.6):
     /// underground platforms take depths in placement order
     /// (start, start-step, ...), at most 4 and never below the game's
-    /// -50 m floor; the surface platform is optional, at most one, and
-    /// does not affect underground numbering. Undo removes the most
+    /// -50 m floor. Surface records are no longer accepted; existing
+    /// built stations are not changed. Undo removes the most
     /// recently placed platform and depths are reassigned by order.
     /// </summary>
     public sealed class PlatformPlan
@@ -59,8 +59,8 @@ namespace MetroStudio.Core
 
         public PlatformPlan(double depthStart = -20, double depthStep = 10)
         {
-            DepthStart = depthStart;
-            DepthStep = Math.Abs(depthStep);
+            DepthStart = NormalizeStart(depthStart);
+            DepthStep = NormalizeStep(depthStep);
         }
 
         public int TotalCount => _platforms.Count;
@@ -89,7 +89,7 @@ namespace MetroStudio.Core
 
         public bool CanAdd(bool surface)
         {
-            if (surface) return !HasSurface;
+            if (surface) return false;
             return UndergroundCount < MaxUnderground
                    && NextUndergroundDepth >= MinDepth;
         }
@@ -123,8 +123,8 @@ namespace MetroStudio.Core
         /// <summary>Option values changed: re-derive every depth by order.</summary>
         public void SetDepthParams(double depthStart, double depthStep)
         {
-            DepthStart = depthStart;
-            DepthStep = Math.Abs(depthStep);
+            DepthStart = NormalizeStart(depthStart);
+            DepthStep = NormalizeStep(depthStep);
             ReassignDepths();
         }
 
@@ -146,6 +146,14 @@ namespace MetroStudio.Core
                 }
             }
         }
+
+        // The station uses authored 5 m depth variants, with enough
+        // spacing for distinct tunnels and a pedestrian ramp between floors.
+        public static double NormalizeStart(double metres)
+            => Math.Max(-40, Math.Min(-10, 5 * Math.Round(metres / 5, MidpointRounding.AwayFromZero)));
+
+        public static double NormalizeStep(double metres)
+            => Math.Max(10, Math.Min(20, 5 * Math.Round(Math.Abs(metres) / 5, MidpointRounding.AwayFromZero)));
 
         public static double NormalizeAngle(double deg)
         {

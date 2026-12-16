@@ -101,7 +101,7 @@ class Plan:
     @property
     def next_depth(self): return self.start - self.step * self.ug
     def can_add(self, surface):
-        return (not self.has_surface) if surface else \
+        return False if surface else \
             (self.ug < self.MAX_UG and self.next_depth >= self.MIN_DEPTH)
     def add(self, surface):
         if not self.can_add(surface): return None
@@ -127,19 +127,15 @@ for expect in (-20, -30, -40, -50):
     assert rec[2] == expect, rec
 assert plan.add(False) is None and not plan.can_add(False)
 
-# Surface is separate: one only, numbering untouched.
+# Surface placements are rejected; undo leaves the next depth reusable.
 plan2 = Plan()
-plan2.add(False)
-assert plan2.add(True)[1:] == [0, 0]
 assert plan2.add(True) is None
+assert plan2.add(False)[1:] == [1, -20]
 assert plan2.add(False)[1:] == [2, -30]
-
-# Undo removes last placed and reassigns depths.
-plan2.undo()                      # underground 2 gone
+plan2.undo()
 assert plan2.ug == 1 and plan2.next_depth == -30
-plan2.undo()                      # surface gone
-assert not plan2.has_surface and plan2.can_add(True)
-plan2.undo(); assert plan2.undo() is None
+plan2.undo()
+assert plan2.undo() is None
 
 # Depth floor: start -40/step 10 allows only -40, -50.
 plan3 = Plan(-40, 10)
@@ -198,3 +194,49 @@ for entry in [((70, 14), -6.3), ((-9, 0), -6.3), ((-8.5, 0), -6.3)]:
     assert lower not in reachable(entry, top)
 assert c2_geometry(((3, 3), -6.3), (0, 0), upper, ((1, 2), -25)) is None
 print("C2 stair grade, dogleg and required shared landings checks passed.")
+
+# Multi-floor/entrance mirror: every entrance feeds the upper landing,
+# and removing a middle landing cuts off the levels below it.
+def shared_shaft(entries, floors):
+    if not entries or not floors or any(not f for f in floors):
+        return None
+    rises = [a[0][1] - b[0][1] for a, b in zip(floors, floors[1:])]
+    if any(r < 8 for r in rises) or any(e[1] <= floors[0][0][1] for e in entries):
+        return None
+    run = max([18] + [1.8 * r for r in rises])
+    landings = [(((-0.5 if i % 2 == 0 else 0.5) * run, 0), markers[0][1])
+                for i, markers in enumerate(floors)]
+    legs = list(zip(landings, landings[1:]))
+    for landing, markers in zip(landings, floors):
+        legs.append((landing, min(markers, key=lambda p: math.dist(landing[0], p[0]))))
+        legs.extend(zip(markers, markers[1:]))
+    for entry in entries:
+        a, b = entry, landings[0]
+        d = math.dist(a[0], b[0])
+        needed = abs(a[1] - b[1]) * 1.8
+        if d >= needed:
+            legs.append((a, b))
+        else:
+            dx, dz = ((b[0][0] - a[0][0])/d, (b[0][1] - a[0][1])/d) if d >= .01 else (1, 0)
+            offset = .5 * math.sqrt(max(0, needed**2-d**2)) + 2
+            k = (((a[0][0] + b[0][0])/2 - dz*offset, (a[0][1] + b[0][1])/2 + dx*offset), (a[1] + b[1])/2)
+            legs += [(a, k), (k, b)]
+    return landings, legs
+
+floor_points = [[((6, 12), -19-i*10), ((13, 17), -19-i*10)] for i in range(4)]
+entrances = [((12+i*7, (-1)**i*22), -6.3) for i in range(12)]
+for floor_count in range(1, 5):
+    for exit_count in range(1, 13):
+        fs, es = floor_points[:floor_count], entrances[:exit_count]
+        ls, legs = shared_shaft(es, fs)
+        assert all(math.dist(a[0], b[0]) >= 1.8 * abs(a[1]-b[1]) - 1e-9 for a, b in legs)
+        graph = {}
+        for a, b in legs:
+            graph.setdefault(a, set()).add(b)
+            graph.setdefault(b, set()).add(a)
+        assert all(all(set(markers) <= reachable(e) for markers in fs) for e in es)
+        if floor_count >= 2:
+            assert not set(fs[-1]) & reachable(es[-1], ls[-1])
+assert shared_shaft(entrances, [floor_points[0], [((0, 1), -25)]]) is None
+assert shared_shaft([((0, 1), -25)], floor_points) is None
+print("Shared-shaft topology passed for all 48 combinations of 1–4 floors and 1–12 exits.")

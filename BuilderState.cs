@@ -14,7 +14,6 @@ namespace MetroStudio
     {
         public static bool PanelOpen;
         public static int Phase = MetroStudioUISystem.PhasePlatform;
-        public static bool SurfaceMode;
 
         /// <summary>Placed platforms (phase 1 records; entities come later).</summary>
         public static readonly PlatformPlan Plan = new PlatformPlan();
@@ -122,8 +121,12 @@ namespace MetroStudio
         {
             var s = Mod.Settings;
             if (s == null) return;
-            if (Plan.DepthStart != s.DepthStart || Plan.DepthStep != System.Math.Abs(s.DepthStep))
+            if (Plan.DepthStart != PlatformPlan.NormalizeStart(s.DepthStart)
+                || Plan.DepthStep != PlatformPlan.NormalizeStep(s.DepthStep))
+            {
                 Plan.SetDepthParams(s.DepthStart, s.DepthStep);
+                InvalidateStation();
+            }
             Exits.SetLimits(s.MaxExits, s.ExitMaxDistance);
         }
     }

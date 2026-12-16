@@ -16,39 +16,47 @@ namespace MetroStudio.Core
         public WalkLeg(WalkPoint a, WalkPoint b) { A = a; B = b; }
     }
 
-    /// <summary>One shared transfer shaft with an offset stair run. No
-    /// zero-length vertical net courses, and no branch from street to B2.</summary>
+    /// <summary>Every exit enters the upper landing; alternating
+    /// ramps connect consecutive floors without vertical net segments.</summary>
     internal sealed class ShaftWalkRoute
     {
         private const double RunPerRise = 1.8;
         public readonly List<WalkLeg> Legs = new List<WalkLeg>();
-        public WalkPoint Entry { get; private set; }
-        public WalkPoint Upper { get; private set; }
-        public WalkPoint Lower { get; private set; }
-        public WalkPoint UpperAccess { get; private set; }
-        public WalkPoint LowerAccess { get; private set; }
+        public readonly List<WalkPoint> Entries = new List<WalkPoint>();
+        public readonly List<WalkPoint> Landings = new List<WalkPoint>();
+        public readonly List<WalkPoint> Accesses = new List<WalkPoint>();
 
-        public static ShaftWalkRoute Create(WalkPoint entry, Vec2 shaft, Vec2 axis,
-            IReadOnlyList<WalkPoint> upperMarkers, IReadOnlyList<WalkPoint> lowerMarkers)
+        public static ShaftWalkRoute Create(IReadOnlyList<WalkPoint> entries, Vec2 shaft,
+            Vec2 axis, IReadOnlyList<List<WalkPoint>> floors)
         {
-            if (upperMarkers.Count == 0 || lowerMarkers.Count == 0) return null;
-            var top = upperMarkers[0];
-            var bottom = lowerMarkers[0];
-            if (top.Y - bottom.Y < StationPlan.MinLevelSeparation
-                || entry.Y <= top.Y || axis.DistanceTo(new Vec2(0, 0)) < 0.5)
-                return null;
+            if (entries.Count == 0 || floors.Count == 0 || axis.DistanceTo(new Vec2(0, 0)) < 0.5) return null;
             axis = axis.Normalized();
-            double run = Math.Max(18.0, (top.Y - bottom.Y) * RunPerRise);
-            var route = new ShaftWalkRoute
+            for (int i = 0; i < floors.Count; i++)
             {
-                Entry = entry,
-                Upper = new WalkPoint(shaft - axis * (run * 0.5), top.Y),
-                Lower = new WalkPoint(shaft + axis * (run * 0.5), bottom.Y),
-            };
-            route.UpperAccess = route.AddPlatform(route.Upper, upperMarkers);
-            route.LowerAccess = route.AddPlatform(route.Lower, lowerMarkers);
-            route.AddWithGrade(entry, route.Upper, axis);
-            route.Legs.Add(new WalkLeg(route.Upper, route.Lower));
+                if (floors[i].Count == 0 || (i > 0 &&
+                    floors[i - 1][0].Y - floors[i][0].Y < StationPlan.MinLevelSeparation))
+                    return null;
+            }
+
+            double run = 18;
+            for (int i = 1; i < floors.Count; i++)
+                run = Math.Max(run, (floors[i - 1][0].Y - floors[i][0].Y) * RunPerRise);
+            var route = new ShaftWalkRoute();
+            for (int i = 0; i < floors.Count; i++)
+            {
+                var xz = shaft + axis * (i % 2 == 0 ? -0.5 * run : 0.5 * run);
+                var landing = new WalkPoint(xz, floors[i][0].Y);
+                route.Landings.Add(landing);
+                route.Accesses.Add(route.AddPlatform(landing, floors[i]));
+            }
+            foreach (var entry in entries)
+            {
+                if (entry.Y <= route.Landings[0].Y) return null;
+                route.Entries.Add(entry);
+                route.AddWithGrade(entry, route.Landings[0], axis);
+            }
+            for (int i = 1; i < route.Landings.Count; i++)
+                route.TryAdd(route.Landings[i - 1], route.Landings[i]);
             return route;
         }
 

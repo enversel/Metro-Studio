@@ -52,6 +52,10 @@ namespace MetroStudio.Core
             if (platforms.Count == 0 || exits.Count == 0)
                 result.Issues.Add(new PlanIssue("minimum"));
 
+            if (platforms.Count > 0 && platforms[platforms.Count - 1].Depth < PlatformPlan.MinDepth)
+                result.Issues.Add(new PlanIssue("depthLimit"));
+            if (exits.Count > exits.MaxExits)
+                result.Issues.Add(new PlanIssue("exitLimit"));
             // Shaft: geometric median of underground platform
             // centres (surface platforms are not transfer-connected),
             // pushed off every track centreline (length axis).
@@ -90,7 +94,8 @@ namespace MetroStudio.Core
                         a.Surface ? 0 : a.UndergroundIndex));
             }
 
-            // Every exit connects to its nearest platform, within limit.
+            // Use the nearest footprint for the distance allowance. All
+            // exits enter the shared shaft at its upper landing.
             foreach (var e in exits.Exits)
             {
                 double d = ExitPlan.NearestPlatformDistance(
@@ -103,10 +108,7 @@ namespace MetroStudio.Core
                     result.Issues.Add(new PlanIssue("exitUnconnected", e.Number));
                     continue;
                 }
-                int index = 0;
-                for (int i = 0; i < platforms.Count; i++)
-                    if (ReferenceEquals(platforms[i], nearest)) index = i;
-                result.ExitPlatform[e.Number] = index;
+                result.ExitPlatform[e.Number] = 0;
                 if (d > exits.MaxDistance)
                     result.Issues.Add(new PlanIssue("exitTooFar", e.Number, d));
             }

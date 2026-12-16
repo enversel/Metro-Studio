@@ -67,6 +67,14 @@ namespace MetroStudio
         private readonly Dictionary<int, Entity> _depthClones =
             new Dictionary<int, Entity>();
         private readonly Dictionary<int, Entity> _nativeDepthClones = new Dictionary<int, Entity>();
+        private readonly Dictionary<int, Entity> _shaftModules = new Dictionary<int, Entity>();
+        private static string ShaftModuleName(int depth) => "MetroStudio Shared Shaft Platform " + depth;
+        public Entity ShaftModuleForDepth(int depth)
+        {
+            if (depth == -20) return ShaftUpperPlatform;
+            if (depth == -30) return ShaftLowerPlatform;
+            return _shaftModules.TryGetValue(depth, out var module) ? module : Entity.Null;
+        }
         private bool _trackWaitLogged;
         private bool _missingNativeTrackLogged;
 
@@ -74,7 +82,8 @@ namespace MetroStudio
             && VanillaB1Clone != Entity.Null && _depthClones.Count >= CloneDepths.Length
             && _nativeDepthClones.Count >= CloneDepths.Length
             && AccessB1Root != Entity.Null && AccessB1Platform != Entity.Null
-            && ShaftUpperPlatform != Entity.Null && ShaftLowerPlatform != Entity.Null;
+            && ShaftUpperPlatform != Entity.Null && ShaftLowerPlatform != Entity.Null
+            && _shaftModules.Count == CloneDepths.Length - 2;
 
         /// <summary>Depth clone whose track sits at the given
         /// depth with the building origin at ground level, or
@@ -140,6 +149,8 @@ namespace MetroStudio
                 {
                     MapExistingDepth(_depthClones, depth, DepthCloneName(depth));
                     MapExistingDepth(_nativeDepthClones, depth, NativeDepthCloneName(depth));
+                    if (depth != -20 && depth != -30)
+                        MapExistingDepth(_shaftModules, depth, ShaftModuleName(depth));
                 }
                 if (AllRegistered)
                 {
@@ -542,6 +553,13 @@ namespace MetroStudio
             if (ShaftLowerPlatform == Entity.Null)
                 ShaftLowerPlatform = Register(MakeAccessModule(elevated, ShaftLowerName,
                     -30f, track, vanilla, donor, root, 2));
+            foreach (int depth in CloneDepths)
+            {
+                if (depth == -20 || depth == -30 || _shaftModules.ContainsKey(depth)) continue;
+                var e = Register(MakeAccessModule(elevated, ShaftModuleName(depth),
+                    depth, track, vanilla, donor, root, 10 + (-depth / 5)));
+                if (e != Entity.Null) _shaftModules[depth] = e;
+            }
         }
 
         private static BuildingPrefab MakeAccessModule(BuildingPrefab source, string name,
