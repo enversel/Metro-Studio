@@ -131,6 +131,7 @@ namespace MetroStudio
                     nameof(Setting.ExitMaxDistance),
                     nameof(Setting.DepthStart),
                     nameof(Setting.DepthStep),
+                    nameof(Setting.VanillaB1Probe),
                     nameof(Setting.RotationStep),
                     nameof(Setting.MaxExits),
                     nameof(Setting.ShaftClearance),

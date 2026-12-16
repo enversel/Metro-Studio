@@ -151,7 +151,7 @@ namespace MetroStudio
                 // elevated Station Middle track into the clones
                 // for the whole session (its Elevated composition
                 // nodes do not snap to underground tunnel track).
-                var track = FindTrackPrefab();
+                var track = FindTrackPrefab(source);
                 if (track == null && _attempts <= 600)
                 {
                     if (!_trackWaitLogged)
@@ -220,8 +220,22 @@ namespace MetroStudio
 
         /// <summary>Plain double subway track (the track vanilla
         /// SubwayStation01 carries), by exact name scan.</summary>
-        private NetPrefab FindTrackPrefab()
+        private NetPrefab FindTrackPrefab(BuildingPrefab vanillaUnderground)
         {
+            // Prefer the exact network prefab referenced by the game's
+            // working underground station rather than a catalog guess.
+            if (vanillaUnderground.TryGet<ObjectSubNets>(out var subNets)
+                && subNets.m_SubNets != null)
+            {
+                foreach (var subnet in subNets.m_SubNets)
+                {
+                    if (subnet.m_NetPrefab is NetPrefab net
+                        && net.name == TrackPrefabName
+                        && _prefabs.TryGetEntity(net, out var entity)
+                        && EntityManager.HasComponent<NetData>(entity))
+                        return net;
+                }
+            }
             var query = GetEntityQuery(
                 ComponentType.ReadOnly<PrefabData>(),
                 ComponentType.ReadOnly<NetData>());

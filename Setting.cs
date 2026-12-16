@@ -45,6 +45,10 @@ namespace MetroStudio
         [SettingsUISlider(min = 5, max = 20, step = 1, scalarMultiplier = 1)]
         public int DepthStep { get; set; } = 10;
 
+        /// <summary>Build only one untouched vanilla -20 m station as a diagnostic control.</summary>
+        [SettingsUISection(TabGeneral, GroupStation)]
+        public bool VanillaB1Probe { get; set; }
+
         /// <summary>Q/E rotation step while placing, degrees.</summary>
         [SettingsUISection(TabGeneral, GroupStation)]
         [SettingsUISlider(min = 1, max = 45, step = 1, scalarMultiplier = 1)]
@@ -84,6 +88,7 @@ namespace MetroStudio
             ExitMaxDistance = 200;
             DepthStart = -20;
             DepthStep = 10;
+            VanillaB1Probe = false;
             RotationStep = 5;
             MaxExits = 12;
             ShaftClearance = 8;

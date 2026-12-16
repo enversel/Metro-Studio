@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Game;
 using Game.Common;
 using Game.Net;
+using Game.Prefabs;
 using Game.Tools;
 using Unity.Collections;
 using Unity.Entities;
@@ -55,12 +56,20 @@ namespace MetroStudio
             var adjacency = new Dictionary<Entity, List<Entity>>();
             var nodePos = new Dictionary<Entity, float3>();
             var seenEdges = new HashSet<Entity>();
+            var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
 
             void AddEdge(Entity edge)
             {
                 if (edge == Entity.Null || !seenEdges.Add(edge)) return;
                 if (!EntityManager.Exists(edge)
-                    || !EntityManager.HasComponent<Edge>(edge)) return;
+                    || EntityManager.HasComponent<Deleted>(edge)
+                    || !EntityManager.HasComponent<Edge>(edge)
+                    || !EntityManager.HasComponent<PrefabRef>(edge)) return;
+                var prefabEntity = EntityManager.GetComponentData<PrefabRef>(edge).m_Prefab;
+                // Do not let subway rails (including building subnets)
+                // stand in for a citizen-accessible walkway.
+                if (!prefabs.TryGetPrefab<PrefabBase>(prefabEntity, out var prefab)
+                    || prefab == null || prefab.name != "Invisible Pedestrian Path") return;
                 var e = EntityManager.GetComponentData<Edge>(edge);
                 if (e.m_Start == Entity.Null || e.m_End == Entity.Null) return;
                 Link(adjacency, e.m_Start, e.m_End);
@@ -87,9 +96,9 @@ namespace MetroStudio
                         AddEdge(m);
                     // Internal building nets (exit slope, platform
                     // pedestrian paths) hang off the building entity.
-                    if (EntityManager.HasBuffer<SubNet>(m))
+                    if (EntityManager.HasBuffer<Game.Net.SubNet>(m))
                     {
-                        var subNets = EntityManager.GetBuffer<SubNet>(m, true);
+                        var subNets = EntityManager.GetBuffer<Game.Net.SubNet>(m, true);
                         for (int k = 0; k < subNets.Length; k++)
                             AddEdge(subNets[k].m_SubNet);
                     }

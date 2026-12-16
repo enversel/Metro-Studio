@@ -228,7 +228,7 @@ namespace MetroStudio
         /// <summary>Phase 4 confirm button: hand the build to the tool.</summary>
         private void ConfirmBuild()
         {
-            if (_phase.value != PhaseConfirm || BuilderState.Building
+            if (_phase.value != PhaseConfirm || BuilderState.BuildRequested || BuilderState.Building
                 || BuilderState.BuildDone) return;
             if (!BuilderState.Station.IsValid) return;
             BuilderState.BuildRequested = true;

@@ -24,20 +24,10 @@ namespace MetroStudio
     /// applyMode = Apply for one frame -> count survivors, write the
     /// receipt entity, report.
     ///
-    /// Prefabs (survey re-read 2026-12-15): SubwayStation01 is the
-    /// vanilla UNDERGROUND station -- entrance building at its
-    /// origin, double track + island stops built in at y=-20,
-    /// pedestrian slope to y=-6.3. Underground platforms use our
-    /// own editor-baked depth assets
-    /// (MetroStudioPlatformLevel20/30/40/50, origin at ground
-    /// level, body pre-shifted inside the prefab), mapped to
-    /// the nearest available depth; until those assets exist
-    /// they fall back to the pruned clones from
-    /// StationClonePrefabSystem, then to vanilla SubwayStation01.
-    /// Exits use the pruned entrance clone. Surface platform
-    /// SubwayStation02, connections Invisible Pedestrian Path.
-    /// Anarchy is a hard dependency, so overlap errors are logged but
-    /// do not block Apply in this first version.
+    /// Preflight resolves every requested part before emitting anything.
+    /// A platform building origin stays on terrain; only a prefab with
+    /// track endpoints already authored at the requested local depth
+    /// may be placed. The B1 probe uses the unmodified vanilla station.
     /// </summary>
     public sealed partial class MetroStudioToolSystem
     {
@@ -53,49 +43,24 @@ namespace MetroStudio
         private bool _tempQueryReady;
         private int _emittedPedSegments;
         private int _emittedObjects;
-        // Per-build platform resolution: which platforms got an
-        // own editor asset, and the depth actually built
-        // (mapped to -20/-30/-40/-50, may differ from the plan).
-        // Connections, shaft levels and the walk-diagnosis
-        // snapshot must all use the built depth, not the planned.
-        private readonly HashSet<PlatformRecord> _ownAssetPlatforms =
-            new HashSet<PlatformRecord>();
-        private readonly Dictionary<PlatformRecord, double> _builtDepths =
-            new Dictionary<PlatformRecord, double>();
-        private readonly HashSet<string> _missingOwnAssets =
-            new HashSet<string>();
+        private readonly HashSet<PlatformRecord> _ownAssetPlatforms = new HashSet<PlatformRecord>();
+        private readonly Dictionary<PlatformRecord, float> _builtGroundYs = new Dictionary<PlatformRecord, float>();
+        private readonly List<(Entity Prefab, float3 Origin, float Depth, bool Surface)> _expectedPlatforms
+            = new List<(Entity, float3, float, bool)>();
+        private readonly List<(Entity Prefab, float3 Origin, float Angle)> _expectedObjects
+            = new List<(Entity, float3, float)>();
+        private Entity _expectedPedPrefab;
+        private bool _vanillaProbe;
 
         private const float PedPieceLength = 40f;
-        // Platform walking level relative to track depth:
-        // SubwayStation01 pedestrian spawn points sit at y=-19 with
-        // the track at y=-20, i.e. 1 m above track level.
         private const float PlatformWalkOffset = 1f;
-        // Platform clone (from SubwayStationElevated01) track
-        // height above its origin; vanilla fallback track depth.
-        private const float PlatformTrackLocalY = 10f;
         private const float UndergroundTrackDepth = -20f;
-        // Bottom of SubwayStation01's internal pedestrian slope.
         private const float ExitWalkOffset = -6.3f;
-        // Own editor platform assets exist only at these depths.
-        // Asset naming convention (make these in the editor):
-        // MetroStudioPlatformLevel20/30/40/50.
-        private static readonly int[] OwnAssetDepths = { -20, -30, -40, -50 };
+        private const float TrackHeightTolerance = 0.25f;
 
-        private static int NearestOwnAssetDepth(double depth)
-        {
-            int best = OwnAssetDepths[0];
-            foreach (int d in OwnAssetDepths)
-                if (Math.Abs(depth - d) < Math.Abs(depth - best))
-                    best = d;
-            return best;
-        }
-
-        private static string OwnPlatformName(int depth)
-            => "MetroStudioPlatformLevel" + (-depth);
-
-        /// <summary>Depth the platform was actually built at.</summary>
-        private double BuiltDepth(PlatformRecord p)
-            => _builtDepths.TryGetValue(p, out double d) ? d : p.Depth;
+        private double BuiltDepth(PlatformRecord p) => p.Depth;
+        private float BuiltGround(PlatformRecord p)
+            => _builtGroundYs.TryGetValue(p, out var y) ? y : (float)p.GroundY;
 
         /// <summary>Called from OnUpdate while panel open on phase 3/4.</summary>
         private void UpdateBuild()
@@ -144,105 +109,151 @@ namespace MetroStudio
                 Mod.log.Warn("Metro Studio: build refused, plan invalid.");
                 return;
             }
+
+            var clones = World.GetOrCreateSystemManaged<StationClonePrefabSystem>();
+            _vanillaProbe = Mod.Settings?.VanillaB1Probe == true;
+            var platforms = BuilderState.Plan.Platforms;
+            if (_vanillaProbe && (platforms.Count != 1 || platforms[0].Surface
+                || Math.Abs(platforms[0].Depth - UndergroundTrackDepth) > 0.01))
+            {
+                RefuseBuild("probePlan", "B1 probe needs one underground platform at -20 m.");
+                return;
+            }
+
+            _ownAssetPlatforms.Clear();
+            _builtGroundYs.Clear();
+            _expectedPlatforms.Clear();
+            _expectedObjects.Clear();
+            foreach (var p in platforms)
+            {
+                Entity prefab = Entity.Null;
+                string mode = "surface";
+                if (_vanillaProbe)
+                {
+                    prefab = FindPrefab("SubwayStation01");
+                    mode = "vanilla-b1";
+                }
+                else if (p.Surface)
+                    prefab = FindPrefab("SubwayStation02");
+                else
+                {
+                    // Exact authored depth only. Never move a building
+                    // origin underground or round the planned depth.
+                    int depth = (int)Math.Round(p.Depth);
+                    if (Math.Abs(p.Depth - depth) <= 0.01
+                        && (depth == -20 || depth == -30 || depth == -40 || depth == -50))
+                    {
+                        var ownPrefab = FindPrefab("MetroStudioPlatformLevel" + (-depth));
+                        if (IsPlaceable(ownPrefab) && HasAuthoredRail(ownPrefab, p.Depth, true))
+                        {
+                            prefab = ownPrefab;
+                            _ownAssetPlatforms.Add(p);
+                        }
+                    }
+                    mode = prefab != Entity.Null ? "editor-depth" : "runtime-depth";
+                    if (prefab == Entity.Null)
+                        prefab = clones.PlatformPrefabForDepth(p.Depth);
+                }
+
+                if (!IsPlaceable(prefab) || (!p.Surface && !HasAuthoredRail(prefab, p.Depth, true)))
+                {
+                    RefuseBuild("assetUnavailable", $"platform {p.UndergroundIndex} at {p.Depth:F1} m: "
+                        + $"no ready {mode} prefab with native double subway track at the requested depth.");
+                    return;
+                }
+                if (!TrySampleTerrainY((float)p.X, (float)p.Z, out float groundY))
+                {
+                    RefuseBuild("assetUnavailable", "could not read terrain at platform origin.");
+                    return;
+                }
+                var origin = new float3((float)p.X, groundY, (float)p.Z);
+                var angle = (float)p.AngleDeg;
+                _builtGroundYs[p] = groundY;
+                _expectedPlatforms.Add((prefab, origin, (float)p.Depth, p.Surface));
+                _expectedObjects.Add((prefab, origin, angle));
+                Mod.log.Info($"Metro Studio [probe] plan: mode={mode} platform={p.UndergroundIndex} "
+                    + $"prefab='{PrefabName(prefab)}' origin={origin} terrainY={groundY:F2} "
+                    + $"trackY={groundY + p.Depth:F2} angle={angle:F1}.");
+            }
+
+            Entity path = Entity.Null;
+            if (!_vanillaProbe)
+            {
+                // An entrance must not silently become a full metro station.
+                if (!clones.IsReady(clones.ExitPrefab))
+                {
+                    RefuseBuild("assetUnavailable", "the entrance-only clone is not ready.");
+                    return;
+                }
+                foreach (var e in BuilderState.Exits.Exits)
+                    _expectedObjects.Add((clones.ExitPrefab,
+                        new float3((float)e.X, (float)e.GroundY, (float)e.Z), (float)e.AngleDeg));
+
+                path = FindPrefab("Invisible Pedestrian Path");
+                if (path == Entity.Null || !EntityManager.HasComponent<NetData>(path))
+                {
+                    RefuseBuild("assetUnavailable", "Invisible Pedestrian Path is unavailable.");
+                    return;
+                }
+            }
+            else
+                Mod.log.Info("Metro Studio [probe] baseline: one vanilla B1 station only; extra planned exits and walk segments are intentionally not emitted.");
+
             _groupId = (int)(DateTime.UtcNow.Ticks & 0x7fffffff);
             _definitions.Clear();
+            BuilderState.ClearBuilt();
             BuilderState.Building = true;
             BuilderState.BuildDone = false;
             BuilderState.BuildStatus = "building";
-
-            var clones = World.GetOrCreateSystemManaged<StationClonePrefabSystem>();
-            int objects = 0, nets = 0;
-            _emittedPedSegments = 0;
-            _emittedObjects = 0;
-            _ownAssetPlatforms.Clear();
-            _builtDepths.Clear();
-            foreach (var p in BuilderState.Plan.Platforms)
-            {
-                Entity prefab;
-                float trackLocalY = PlatformTrackLocalY;
-                // Own asset / depth clone: body pre-shifted
-                // inside the prefab, origin at ground level (no
-                // lot pit). Legacy clone / vanilla fallback:
-                // origin sunk so the built-in track lands on the
-                // planned depth.
-                bool depthClone = false;
-                if (p.Surface)
-                    prefab = FindPrefab("SubwayStation02");
-                else if ((prefab = FindOwnPlatform(p)) != Entity.Null)
-                    depthClone = true;
-                else if ((prefab = clones.PlatformPrefabForDepth(p.Depth))
-                    != Entity.Null)
-                    depthClone = true;
-                else if (clones.IsReady(clones.PlatformPrefab))
-                    prefab = clones.PlatformPrefab;
-                else
-                {
-                    Mod.log.Warn("Metro Studio: platform clone not ready, "
-                        + "falling back to vanilla SubwayStation01.");
-                    prefab = FindPrefab("SubwayStation01");
-                    trackLocalY = UndergroundTrackDepth;
-                }
-                if (prefab == Entity.Null) continue;
-                // Surface station (SubwayStation02: bounds y 0..11.8,
-                // track at local y=0, survey 2026-12-15) must sit on
-                // the terrain at its centre. The planned GroundY is
-                // the cursor raycast height, which can be a road-edge
-                // or slope height and left the station half-buried;
-                // re-sample the terrain here and trust that instead.
-                double groundY = p.GroundY;
-                if (p.Surface)
-                {
-                    float sampled = SampleTerrainY((float)p.X, (float)p.Z);
-                    Mod.log.Info("Metro Studio: surface platform height "
-                        + $"planned={p.GroundY:F2} terrain={sampled:F2}, "
-                        + "using terrain.");
-                    groundY = sampled;
-                }
-                double originOffset = p.Surface || depthClone
-                    ? 0 : p.Depth - trackLocalY;
-                var pos = new float3((float)p.X,
-                    (float)(groundY + originOffset), (float)p.Z);
-                EmitObject(prefab, pos, (float)p.AngleDeg,
-                    (float)originOffset);
-                objects++;
-            }
-            foreach (var e in BuilderState.Exits.Exits)
-            {
-                Entity prefab;
-                if (clones.IsReady(clones.ExitPrefab))
-                    prefab = clones.ExitPrefab;
-                else
-                {
-                    Mod.log.Warn("Metro Studio: exit clone not ready, "
-                        + "falling back to vanilla SubwayStation01.");
-                    prefab = FindPrefab("SubwayStation01");
-                }
-                if (prefab == Entity.Null) continue;
-                EmitObject(prefab,
-                    new float3((float)e.X, (float)e.GroundY, (float)e.Z),
-                    (float)e.AngleDeg, 0f);
-                objects++;
-            }
-
-            var path = FindPrefab("Invisible Pedestrian Path");
-            if (path != Entity.Null)
-            {
-                nets += EmitConnections(path, station);
-            }
-            else
-            {
-                Mod.log.Warn("Metro Studio: Invisible Pedestrian Path prefab not found; "
-                    + "station built without pedestrian connections.");
-            }
-
-            _emittedObjects = objects;
-            _emittedPedSegments = nets;
-            Mod.log.Info($"Metro Studio: build emitted {objects} objects, "
-                + $"{nets} pedestrian segments (group {_groupId}). "
-                + "Pedestrian paths use Invisible Pedestrian Path, so "
-                + "they are not visible in game by design.");
+            foreach (var o in _expectedObjects)
+                EmitObject(o.Prefab, o.Origin, o.Angle);
+            _emittedObjects = _expectedObjects.Count;
+            _expectedPedPrefab = path;
+            _emittedPedSegments = _vanillaProbe ? 0 : EmitConnections(path, station);
+            Mod.log.Info($"Metro Studio [probe] emitted {_emittedObjects} objects, "
+                + $"{_emittedPedSegments} pedestrian segments (group {_groupId}).");
             _buildStep = BuildStep.Materializing;
             _buildFrame = frame;
+        }
+
+        private static void RefuseBuild(string status, string reason)
+        {
+            BuilderState.BuildStatus = status;
+            Mod.log.Warn("Metro Studio [probe] build blocked before emission: " + reason);
+        }
+
+        private bool IsPlaceable(Entity prefab)
+            => prefab != Entity.Null && EntityManager.Exists(prefab)
+                && EntityManager.HasComponent<ObjectData>(prefab)
+                && EntityManager.GetComponentData<ObjectData>(prefab).m_Archetype.Valid;
+
+        private string PrefabName(Entity entity)
+        {
+            if (entity == Entity.Null || !EntityManager.Exists(entity)) return "<none>";
+            var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
+            return prefabs.TryGetPrefab<PrefabBase>(entity, out var prefab) && prefab != null
+                ? prefab.name : "<unknown>";
+        }
+
+        private bool HasAuthoredRail(Entity prefab, double depth, bool log)
+        {
+            if (!EntityManager.HasBuffer<Game.Prefabs.SubNet>(prefab)) return false;
+            var nets = EntityManager.GetBuffer<Game.Prefabs.SubNet>(prefab, true);
+            for (int i = 0; i < nets.Length; i++)
+            {
+                var net = nets[i];
+                string name = PrefabName(net.m_Prefab);
+                if (log)
+                    Mod.log.Info($"Metro Studio [probe] authored subnet '{name}': "
+                        + $"localY={net.m_Curve.a.y:F2}/{net.m_Curve.d.y:F2} "
+                        + $"upgrades={net.m_Upgrades.m_General} "
+                        + $"parentMesh={net.m_ParentMesh} nodes={net.m_NodeIndex}.");
+                if (name == "Double Subway Track"
+                    && Math.Abs(net.m_Curve.a.y - depth) <= TrackHeightTolerance
+                    && Math.Abs(net.m_Curve.d.y - depth) <= TrackHeightTolerance)
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -275,7 +286,7 @@ namespace MetroStudio
                 {
                     if (p.Surface) continue;
                     var shaftPoint = new float3((float)station.Shaft.X,
-                        (float)(p.GroundY + BuiltDepth(p)) + PlatformWalkOffset,
+                        (float)(BuiltGround(p) + BuiltDepth(p)) + PlatformWalkOffset,
                         (float)station.Shaft.Z);
                     shaftLevels.Add(shaftPoint);
                     count += EmitPath(path, PlatformWalkPoint(p), shaftPoint);
@@ -302,9 +313,9 @@ namespace MetroStudio
         private float3 PlatformWalkPoint(PlatformRecord p)
             => _ownAssetPlatforms.Contains(p)
                 ? LocalToWorld(p.X, p.Z, p.AngleDeg, 0f,
-                    (float)(p.GroundY + BuiltDepth(p)) + PlatformWalkOffset, 0f)
+                    (float)(BuiltGround(p) + BuiltDepth(p)) + PlatformWalkOffset, 0f)
                 : LocalToWorld(p.X, p.Z, p.AngleDeg, -9.26f,
-                    (float)(p.GroundY + BuiltDepth(p)) + PlatformWalkOffset, -2.65f);
+                    (float)(BuiltGround(p) + BuiltDepth(p)) + PlatformWalkOffset, -2.65f);
 
         /// <summary>Local offset rotated by the placement angle (RotateY).</summary>
         private static float3 LocalToWorld(double x, double z,
@@ -318,7 +329,7 @@ namespace MetroStudio
         }
 
         private void EmitObject(Entity prefab, float3 position,
-            float angleDeg, float elevation)
+            float angleDeg)
         {
             var rotation = quaternion.RotateY(math.radians(angleDeg));
             var def = EntityManager.CreateEntity();
@@ -341,7 +352,7 @@ namespace MetroStudio
                 m_Probability = 100,
                 m_PrefabSubIndex = -1,
                 m_ParentMesh = -1,
-                m_Elevation = elevation,
+                m_Elevation = 0f,
             });
         }
 
@@ -374,7 +385,8 @@ namespace MetroStudio
             EntityManager.AddComponent<Updated>(def);
             // Underground pieces are tunnel composition so the game
             // does not re-fit them to the terrain.
-            bool underground = a.y < -1f && b.y < -1f;
+            var mid = (a + b) * 0.5f;
+            bool underground = BelowTerrain(a) && BelowTerrain(mid) && BelowTerrain(b);
             if (underground)
                 EntityManager.AddComponentData(def, new Upgraded
                 {
@@ -458,14 +470,15 @@ namespace MetroStudio
                     EntityManager.DestroyEntity(def);
             _definitions.Clear();
 
-            int members = 0;
+            int members = 0, objects = 0, pedEdges = 0, platformsWithRail = 0;
             var query = GetEntityQuery(
                 ComponentType.ReadOnly<MetroStationMember>(),
                 ComponentType.Exclude<Temp>(),
                 ComponentType.Exclude<Deleted>());
             using (var found = query.ToEntityArray(Allocator.Temp))
             {
-                int objects = 0, pedEdges = 0, pedNodes = 0;
+                int pedNodes = 0;
+                var matchedObjects = new HashSet<int>();
                 int isolatedNodes = 0, danglingEnds = 0;
                 float pedLength = 0f;
                 var nodeDegree = new Dictionary<Entity, int>();
@@ -475,7 +488,9 @@ namespace MetroStudio
                     if (EntityManager.GetComponentData<MetroStationMember>(e).GroupId != _groupId)
                         continue;
                     members++;
-                    if (EntityManager.HasComponent<Edge>(e))
+                    if (EntityManager.HasComponent<Edge>(e)
+                        && EntityManager.HasComponent<PrefabRef>(e)
+                        && EntityManager.GetComponentData<PrefabRef>(e).m_Prefab == _expectedPedPrefab)
                     {
                         pedEdges++;
                         var edge = EntityManager.GetComponentData<Edge>(e);
@@ -491,8 +506,18 @@ namespace MetroStudio
                     }
                     else if (EntityManager.HasComponent<Game.Net.Node>(e))
                         pedNodes++;
-                    else
-                        objects++;
+                    else if (EntityManager.HasComponent<Game.Objects.Transform>(e))
+                    {
+                        int index = FindExpectedObject(e, matchedObjects);
+                        if (index >= 0)
+                        {
+                            matchedObjects.Add(index);
+                            objects++;
+                            // Platforms are emitted before entrances.
+                            if (index < _expectedPlatforms.Count && InspectPlatformRail(e, index))
+                                platformsWithRail++;
+                        }
+                    }
                 }
                 foreach (var kv in nodeDegree)
                     if (kv.Value < 2) isolatedNodes++;
@@ -511,12 +536,22 @@ namespace MetroStudio
                         + "survived Apply; exits are not connected.");
             }
 
-            if (members > 0) SnapshotBuiltStation();
-            WriteReceipt(members);
-            BuilderState.Building = false;
-            BuilderState.BuildDone = members > 0;
-            BuilderState.BuildStatus = members > 0 ? "done" : "failed";
+            bool complete = objects == _emittedObjects
+                && pedEdges >= _emittedPedSegments
+                && platformsWithRail == _expectedPlatforms.Count;
+            Mod.log.Info($"Metro Studio [probe] result: platforms with rail nodes "
+                + $"{platformsWithRail}/{_expectedPlatforms.Count}; complete={complete}.");
             if (members > 0)
+            {
+                if (!_vanillaProbe) SnapshotBuiltStation();
+                WriteReceipt(members);
+            }
+            BuilderState.Building = false;
+            // A partial Apply leaves live parts: do not auto-retry and duplicate them.
+            BuilderState.BuildDone = members > 0;
+            BuilderState.BuildStatus = complete ? (_vanillaProbe ? "probeDone" : "done")
+                : members > 0 ? "partial" : "failed";
+            if (complete && !_vanillaProbe)
             {
                 // Auto-reset: the built station is in the world, so
                 // clear the plan and return to phase 1 for the next
@@ -533,6 +568,78 @@ namespace MetroStudio
             }
             Mod.log.Info($"Metro Studio: build finished, group {_groupId}, "
                 + $"{members} members survived Apply.");
+        }
+
+        private int FindExpectedObject(Entity building, HashSet<int> matched)
+        {
+            if (!EntityManager.HasComponent<PrefabRef>(building)) return -1;
+            var prefab = EntityManager.GetComponentData<PrefabRef>(building).m_Prefab;
+            var pos = EntityManager.GetComponentData<Game.Objects.Transform>(building).m_Position;
+            for (int i = 0; i < _expectedObjects.Count; i++)
+            {
+                var expected = _expectedObjects[i];
+                if (!matched.Contains(i) && prefab == expected.Prefab
+                    && math.distancesq(pos.xz, expected.Origin.xz) <= 1f)
+                    return i;
+            }
+            return -1;
+        }
+
+        private bool InspectPlatformRail(Entity building, int platform)
+        {
+            var expected = _expectedPlatforms[platform];
+            var position = EntityManager.GetComponentData<Game.Objects.Transform>(building).m_Position;
+            bool sampled = TrySampleTerrainY(position.x, position.z, out var terrainY);
+            float targetY = expected.Origin.y + expected.Depth;
+            bool originOk = math.abs(position.y - expected.Origin.y) <= 0.5f;
+            Mod.log.Info($"Metro Studio [probe] live platform: entity={building.Index} origin={position} "
+                + $"terrainY={(sampled ? terrainY.ToString("F2", Inv) : "unknown")} "
+                + $"targetTrackY={targetY:F2} originOk={originOk}.");
+            if (!EntityManager.HasBuffer<Game.Net.SubNet>(building)) return false;
+            bool rail = false;
+            var children = EntityManager.GetBuffer<Game.Net.SubNet>(building, true);
+            for (int i = 0; i < children.Length; i++)
+            {
+                Entity child = children[i].m_SubNet;
+                if (!EntityManager.Exists(child) || EntityManager.HasComponent<Deleted>(child)
+                    || !EntityManager.HasComponent<Edge>(child)
+                    || !EntityManager.HasComponent<PrefabRef>(child)) continue;
+                string name = PrefabName(EntityManager.GetComponentData<PrefabRef>(child).m_Prefab);
+                if (name.IndexOf("Subway Track", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                var edge = EntityManager.GetComponentData<Edge>(child);
+                bool a = LogRailNode(edge.m_Start, child, "start", targetY, !expected.Surface);
+                bool b = LogRailNode(edge.m_End, child, "end", targetY, !expected.Surface);
+                string flags = "<none>";
+                if (EntityManager.HasComponent<Composition>(child))
+                {
+                    var composition = EntityManager.GetComponentData<Composition>(child).m_Edge;
+                    if (composition != Entity.Null && EntityManager.HasComponent<NetCompositionData>(composition))
+                        flags = EntityManager.GetComponentData<NetCompositionData>(composition).m_Flags.m_General.ToString();
+                }
+                Mod.log.Info($"Metro Studio [probe] rail '{name}' edge={child.Index} "
+                    + $"composition={flags} bothEnds={a && b}.");
+                rail |= a && b;
+            }
+            return rail && (expected.Surface || originOk);
+        }
+
+        private bool LogRailNode(Entity node, Entity rail, string end, float targetY, bool checkDepth)
+        {
+            if (!EntityManager.Exists(node) || !EntityManager.HasComponent<Game.Net.Node>(node)) return false;
+            var pos = EntityManager.GetComponentData<Game.Net.Node>(node).m_Position;
+            bool linked = false;
+            int degree = 0;
+            if (EntityManager.HasBuffer<ConnectedEdge>(node))
+            {
+                var connections = EntityManager.GetBuffer<ConnectedEdge>(node, true);
+                degree = connections.Length;
+                for (int i = 0; i < degree; i++) linked |= connections[i].m_Edge == rail;
+            }
+            float depthError = pos.y - targetY;
+            bool depthOk = !checkDepth || math.abs(depthError) <= 0.5f;
+            Mod.log.Info($"Metro Studio [probe] rail {end} node={node.Index} position={pos} "
+                + $"degree={degree} backLink={linked} depthError={depthError:F2} depthOk={depthOk}.");
+            return linked && depthOk;
         }
 
         /// <summary>
@@ -555,7 +662,7 @@ namespace MetroStudio
                     Number = p.UndergroundIndex,
                     X = walk.x, Y = walk.y, Z = walk.z,
                     CentreX = (float)p.X,
-                    CentreY = (float)(p.GroundY + BuiltDepth(p)),
+                    CentreY = (float)(BuiltGround(p) + BuiltDepth(p)),
                     CentreZ = (float)p.Z,
                 });
             }
@@ -587,7 +694,7 @@ namespace MetroStudio
                 {
                     top = math.max(top, (float)p.GroundY + 2f);
                     bottom = math.min(bottom,
-                        (float)(p.GroundY + BuiltDepth(p)) - 4f);
+                        (float)(BuiltGround(p) + BuiltDepth(p)) - 4f);
                 }
                 BuilderState.BuiltShaftTopY = top;
                 BuilderState.BuiltShaftBottomY = bottom;
@@ -607,7 +714,7 @@ namespace MetroStudio
                 sb.Append("{\"surface\":").Append(p.Surface ? "true" : "false")
                   .Append(",\"x\":").Append(p.X.ToString("F2", Inv))
                   .Append(",\"z\":").Append(p.Z.ToString("F2", Inv))
-                  .Append(",\"groundY\":").Append(p.GroundY.ToString("F2", Inv))
+                  .Append(",\"groundY\":").Append(BuiltGround(p).ToString("F2", Inv))
                   .Append(",\"angle\":").Append(p.AngleDeg.ToString("F1", Inv))
                   .Append(",\"depth\":").Append(p.Depth.ToString("F1", Inv))
                   .Append(",\"builtDepth\":")
@@ -645,51 +752,24 @@ namespace MetroStudio
         private static readonly System.Globalization.CultureInfo Inv =
             System.Globalization.CultureInfo.InvariantCulture;
 
-        private float SampleTerrainY(float x, float z)
+        private bool BelowTerrain(float3 point)
+            => TrySampleTerrainY(point.x, point.z, out var y) && point.y < y - 1f;
+
+        private bool TrySampleTerrainY(float x, float z, out float y)
         {
+            y = 0f;
             try
             {
                 var terrain = World.GetOrCreateSystemManaged<TerrainSystem>();
                 var heights = terrain.GetHeightData(true);
-                float h = TerrainUtils.SampleHeight(ref heights,
-                    new float3(x, 0f, z));
-                return math.isfinite(h) ? h : 0f;
+                y = TerrainUtils.SampleHeight(ref heights, new float3(x, 0f, z));
+                return math.isfinite(y);
             }
             catch (Exception e)
             {
-                Mod.log.Warn("Metro Studio: terrain sample failed: " + e.Message);
-                return 0f;
+                Mod.log.Warn("Metro Studio [probe] terrain sample failed: " + e.Message);
+                return false;
             }
-        }
-
-        /// <summary>
-        /// Own editor platform asset for the nearest available
-        /// depth, or Null (with one warning per missing asset)
-        /// so the caller falls back to our clones. Records the
-        /// built depth and marks the platform so the walk point
-        /// uses the asset's estimated centre access.
-        /// </summary>
-        private Entity FindOwnPlatform(PlatformRecord p)
-        {
-            int depth = NearestOwnAssetDepth(p.Depth);
-            string name = OwnPlatformName(depth);
-            if (_missingOwnAssets.Contains(name)) return Entity.Null;
-            var prefab = FindPrefab(name);
-            if (prefab == Entity.Null)
-            {
-                _missingOwnAssets.Add(name);
-                Mod.log.Warn($"Metro Studio: own platform asset '{name}' "
-                    + "not found yet; falling back to the built-in "
-                    + "platform clone.");
-                return Entity.Null;
-            }
-            _ownAssetPlatforms.Add(p);
-            _builtDepths[p] = depth;
-            Mod.log.Info($"Metro Studio: underground platform "
-                + $"{p.UndergroundIndex} uses own asset "
-                + $"'{name}' (planned depth {p.Depth:F0} m, "
-                + $"built depth {depth} m).");
-            return prefab;
         }
 
         /// <summary>Prefab entity by exact name, cached (survey approach).</summary>

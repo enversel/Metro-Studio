@@ -60,11 +60,17 @@
   "overlay.confirmHint": "Confirm to build the station. Platforms, exits and pedestrian connections will be created.",
   "overlay.build": "Build station",
   "overlay.building": "Building...",
-  "overlay.buildDone": "Station built. Citizens can now use the exits.",
+  "overlay.buildDone": "Station parts placed. Verify track connections and passenger access in game.",
   "overlay.buildFailed": "Build failed. Check the log (MetroStudio.Mod.log).",
   "validation.ok": "Valid",
-  "diag.title": "Pedestrian connection check",
-  "diag.builtTitle": "Built station: pedestrian check",
-  "diag.allConnected": "Walking: every exit reaches every platform.",
-  "diag.someBroken": "Walking: some exit/platform links are broken (red in 3D)."
+  "diag.title": "Planned walking links (not tested by citizens)",
+  "diag.builtTitle": "Built walking node check (not tested by citizens)",
+  "diag.allConnected": "All exit–platform links were found by this check. Actual walking is unverified.",
+  "diag.someBroken": "The check did not find some exit–platform links (red in 3D).",
+  "settings.VanillaB1Probe.label": "Vanilla B1 comparison test",
+  "settings.VanillaB1Probe.desc": "Build one vanilla station with a platform at -20 m. Extra planned exits and walkways are not built.",
+  "overlay.probeDone": "Vanilla B1 placed. Test both track ends.",
+  "overlay.buildPartial": "Only some parts were built. Check the log and reload your test save before retrying.",
+  "overlay.assetUnavailable": "Build blocked: a required prefab or terrain sample is unavailable. Check the log.",
+  "overlay.probePlan": "The B1 comparison test needs exactly one underground platform at -20 m."
 }

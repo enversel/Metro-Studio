@@ -60,11 +60,17 @@
   "overlay.confirmHint": "확정하면 역을 건설해. 플랫폼·출구·보행 연결이 생성됨.",
   "overlay.build": "역 건설",
   "overlay.building": "건설 중...",
-  "overlay.buildDone": "역 건설 완료. 이제 시민들이 출구를 이용할 수 있어.",
+  "overlay.buildDone": "역 부품이 건설됐어요. 선로 연결과 시민 이용은 게임에서 확인해 주세요.",
   "overlay.buildFailed": "건설 실패. 로그(MetroStudio.Mod.log)를 확인해줘.",
   "validation.ok": "유효",
-  "diag.title": "보행 연결 진단",
-  "diag.builtTitle": "건설된 역: 보행 진단",
-  "diag.allConnected": "보행: 모든 출구에서 모든 플랫폼까지 갈 수 있어.",
-  "diag.someBroken": "보행: 일부 출구/플랫폼 연결이 끊겼어 (3D에서 빨간색)."
+  "diag.title": "보행 연결 계획 (시민 이용 미검증)",
+  "diag.builtTitle": "건설 후 보행 노드 검사 (시민 이용 미검증)",
+  "diag.allConnected": "모든 출구–플랫폼 연결이 표시됐어요. 시민 이용은 별도 확인이 필요해요.",
+  "diag.someBroken": "검사에서 일부 출구–플랫폼 연결을 찾지 못했어요 (3D에서 빨간색).",
+  "settings.VanillaB1Probe.label": "바닐라 B1 비교 테스트",
+  "settings.VanillaB1Probe.desc": "-20m 지하 플랫폼 하나를 바닐라 역으로 건설합니다. 계획한 추가 출구·통로는 건설하지 않습니다.",
+  "overlay.probeDone": "바닐라 B1 역을 배치했어요. 양쪽 선로 접속을 확인해 주세요.",
+  "overlay.buildPartial": "일부 부품만 건설됐어요. 로그를 확인하고, 다시 시도하려면 테스트 세이브를 불러오세요.",
+  "overlay.assetUnavailable": "필수 프리팹 또는 지형 높이를 확인하지 못해 건설을 중단했어요. 로그를 확인해 주세요.",
+  "overlay.probePlan": "B1 비교 테스트에는 깊이 -20m의 지하 플랫폼이 정확히 하나 필요해요."
 }

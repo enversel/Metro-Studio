@@ -106,6 +106,7 @@ export const MetroStudioPanel = () => {
   const validationCode = useValue(validationCode$);
   const validationNumber = useValue(validationNumber$);
   const buildStatus = useValue(buildStatus$);
+  const canConfirmBuild = !["building", "done", "probeDone", "partial"].includes(buildStatus);
   const walkDiag = useValue(walkDiag$);
   const builtWalkDiag = useValue(builtWalkDiag$);
 
@@ -288,11 +289,19 @@ export const MetroStudioPanel = () => {
         <div className={styles.hint}>
           {buildStatus === "building"
             ? t("overlay.building", "Building...")
-            : buildStatus === "done"
-              ? t("overlay.buildDone", "Station built.")
-              : buildStatus === "failed" || buildStatus === "invalid"
-                ? t("overlay.buildFailed", "Build failed. Check the log.")
-                : t("overlay.confirmHint", "Confirm to build the station.")}
+            : buildStatus === "probeDone"
+              ? t("overlay.probeDone", "Vanilla B1 placed. Test both track ends.")
+              : buildStatus === "done"
+                ? t("overlay.buildDone", "Station parts placed. Check track and passenger connections in game.")
+                : buildStatus === "partial"
+                  ? t("overlay.buildPartial", "Some parts were built. Check the log and reload your test save before retrying.")
+                  : buildStatus === "assetUnavailable"
+                    ? t("overlay.assetUnavailable", "Build blocked: a required prefab or terrain sample is unavailable. Check the log.")
+                    : buildStatus === "probePlan"
+                      ? t("overlay.probePlan", "The B1 probe needs exactly one underground platform at −20 m.")
+                      : buildStatus === "failed" || buildStatus === "invalid"
+                        ? t("overlay.buildFailed", "Build failed. Check the log.")
+                        : t("overlay.confirmHint", "Confirm to build the station.")}
         </div>
       )}
 
@@ -356,7 +365,7 @@ export const MetroStudioPanel = () => {
         <button
           className={
             (phase < 4 && canAdvance) ||
-            (phase === 4 && validationOk && buildStatus !== "building" && buildStatus !== "done")
+            (phase === 4 && validationOk && canConfirmBuild)
               ? `${styles.navButton} ${styles.nextButton}`
               : `${styles.navButton} ${styles.nextButton} ${styles.disabled}`
           }
@@ -364,7 +373,7 @@ export const MetroStudioPanel = () => {
           onClick={(e) => {
             e.stopPropagation();
             if (phase < 4 && canAdvance) nextPhase();
-            else if (phase === 4 && validationOk) confirmBuild();
+            else if (phase === 4 && validationOk && canConfirmBuild) confirmBuild();
           }}
         >
           {phase === 4
