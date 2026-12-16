@@ -11,34 +11,11 @@ using UnityEngine.Scripting;
 namespace MetroStudio
 {
     /// <summary>
-    /// Pruned runtime clones of the vanilla underground station
-    /// (SubwayStation01: entrance building at the origin, double
-    /// track + island stops built in at y=-20, pedestrian slope
-    /// from y=0 down to y=-6.3; survey 2026-12-15).
-    ///
-    /// Two variants, registered under fixed names every load so
-    /// saves that reference them resolve (saves store prefab names):
-    ///  - Platform: entrance mesh and every surface sub-object
-    ///    removed; track subnet, stops and underground pedestrian
-    ///    spawns kept. One pedestrian access location is moved
-    ///    underground next to the spawns so the building still has
-    ///    a pedestrian connection point for our invisible paths
-    ///    (without it the game flags "no pedestrian access").
-    ///  - Exit: entrance mesh, access locations and the pedestrian
-    ///    slope kept; track subnet, stops and underground spawns
-    ///    removed, TransportStation dropped, so an exit no longer
-    ///    drags a ghost station along.
-    ///
-    /// Engine rules (Placemaker/ParkingLotTool research notes):
-    /// AddPrefab only in PrefabUpdate BEFORE PrefabInitializeSystem,
-    /// and a clone is used only some frames after registration.
-    /// Registration waits until the station track net prefab is
-    /// loaded (buildings load first), retrying each PrefabUpdate
-    /// up to 600 attempts before falling back to the plain track,
-    /// once its archetype exists. Registration is unconditional so
-    /// existing saves always resolve the names. Any failure leaves
-    /// the entities null and the build falls back to vanilla
-    /// SubwayStation01 with a log line.
+    /// Registers both save-compatible platform names and new builds with
+    /// an elevated-station mesh, the native underground rail course and
+    /// stop pair, and a ground-level building origin. The entrance and
+    /// the unchanged vanilla comparison clone are separate prefabs.
+    /// Register in PrefabUpdate before PrefabInitializeSystem.
     /// </summary>
     public sealed partial class StationClonePrefabSystem : GameSystemBase
     {
@@ -66,6 +43,8 @@ namespace MetroStudio
         private static readonly int[] CloneDepths =
             { -10, -15, -20, -25, -30, -35, -40, -45, -50 };
         private const string TrackPrefabName = "Double Subway Track";
+        private const string StopPrefabName = "Integrated Subway Stop - Middle";
+        private const string VanillaB1CloneName = "MetroStudio B1 Vanilla Comparison";
 
         private PrefabSystem _prefabs;
         private EntityQuery _buildings;
@@ -76,9 +55,16 @@ namespace MetroStudio
         /// stations built before depth clones still resolve.</summary>
         public Entity PlatformPrefab { get; private set; }
         public Entity ExitPrefab { get; private set; }
+        public Entity VanillaB1Clone { get; private set; }
         private readonly Dictionary<int, Entity> _depthClones =
             new Dictionary<int, Entity>();
+        private readonly Dictionary<int, Entity> _nativeDepthClones = new Dictionary<int, Entity>();
         private bool _trackWaitLogged;
+        private bool _missingNativeTrackLogged;
+
+        private bool AllRegistered => PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null
+            && VanillaB1Clone != Entity.Null && _depthClones.Count >= CloneDepths.Length
+            && _nativeDepthClones.Count >= CloneDepths.Length;
 
         /// <summary>Depth clone whose track sits at the given
         /// depth with the building origin at ground level, or
@@ -87,12 +73,15 @@ namespace MetroStudio
         {
             int key = (int)Math.Round(depth);
             if (Math.Abs(depth - key) > 0.01) return Entity.Null;
-            return _depthClones.TryGetValue(key, out var e)
+            return _nativeDepthClones.TryGetValue(key, out var e)
                 && IsReady(e) ? e : Entity.Null;
         }
 
         private static string DepthCloneName(int depth)
             => PlatformPrefabName + " " + depth;
+        private static string NativeDepthCloneName(int depth)
+            => "MetroStudio Native Rail Platform " + depth;
+
         public int RegisteredFrame { get; private set; } = -1;
 
         /// <summary>Clone ready to build with (registered + archetype exists).</summary>
@@ -117,8 +106,7 @@ namespace MetroStudio
         protected override void OnUpdate()
         {
             if (_failed) return;
-            if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null
-                && _depthClones.Count >= CloneDepths.Length) return;
+            if (AllRegistered && RegisteredFrame >= 0) return;
             if (_buildings.IsEmptyIgnoreFilter) return;
             _attempts++;
             try
@@ -128,15 +116,14 @@ namespace MetroStudio
                     PlatformPrefab = FindExisting(PlatformPrefabName);
                 if (ExitPrefab == Entity.Null)
                     ExitPrefab = FindExisting(ExitPrefabName);
+                if (VanillaB1Clone == Entity.Null)
+                    VanillaB1Clone = FindExisting(VanillaB1CloneName);
                 foreach (int depth in CloneDepths)
-                    if (!_depthClones.ContainsKey(depth))
-                    {
-                        var existing = FindExisting(DepthCloneName(depth));
-                        if (existing != Entity.Null)
-                            _depthClones[depth] = existing;
-                    }
-                if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null
-                    && _depthClones.Count >= CloneDepths.Length)
+                {
+                    MapExistingDepth(_depthClones, depth, DepthCloneName(depth));
+                    MapExistingDepth(_nativeDepthClones, depth, NativeDepthCloneName(depth));
+                }
+                if (AllRegistered)
                 {
                     if (RegisteredFrame < 0)
                         RegisteredFrame = UnityEngine.Time.frameCount;
@@ -146,6 +133,8 @@ namespace MetroStudio
                 var source = FindSource(SourceName);
                 var platformSource = FindSource(PlatformSourceName);
                 if (source == null || platformSource == null) return;
+                if (VanillaB1Clone == Entity.Null)
+                    VanillaB1Clone = Register((BuildingPrefab)source.Clone(VanillaB1CloneName));
                 // The plain track prefab loads after buildings;
                 // registering before it exists would bake the
                 // elevated Station Middle track into the clones
@@ -162,10 +151,12 @@ namespace MetroStudio
                     }
                     return;
                 }
-                if (track == null)
-                    Mod.log.Warn("Metro Studio: plain track prefab '"
-                        + TrackPrefabName + "' not found; platform "
-                        + "clones keep the elevated station track.");
+                if (track == null && !_missingNativeTrackLogged)
+                {
+                    _missingNativeTrackLogged = true;
+                    Mod.log.Warn($"Metro Studio [probe] native rail '{TrackPrefabName}' not ready; "
+                        + "only compatibility clones can be registered until it is available.");
+                }
                 if (PlatformPrefab == Entity.Null)
                     PlatformPrefab = Register(MakePlatformClone(
                         platformSource, PlatformPrefabName, 0f, track));
@@ -182,20 +173,46 @@ namespace MetroStudio
                     }
                 if (ExitPrefab == Entity.Null)
                     ExitPrefab = Register(MakeExitClone(source));
-                if (PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null)
+
+                // Keep the previous prefab names/definitions for saves, but
+                // never use them for new platforms. Native clones take the
+                // full authored rail and stop pair from SubwayStation01.
+                var donor = FindNativeRail(source);
+                if (track != null && donor != null)
+                    foreach (int depth in CloneDepths)
+                        if (!_nativeDepthClones.ContainsKey(depth))
+                        {
+                            var e = Register(MakePlatformClone(platformSource,
+                                NativeDepthCloneName(depth), depth - 10f, track, source, donor));
+                            if (e != Entity.Null) _nativeDepthClones[depth] = e;
+                        }
+                if (RegisteredFrame < 0 && ExitPrefab != Entity.Null)
                 {
                     RegisteredFrame = UnityEngine.Time.frameCount;
-                    Mod.log.Info("Metro Studio: pruned station clones registered "
-                        + $"({PlatformPrefabName} + {_depthClones.Count} depth "
-                        + $"clones, {ExitPrefabName}).");
+                    Mod.log.Info($"Metro Studio [probe] ready: {_nativeDepthClones.Count} native-rail depths, "
+                        + $"{_depthClones.Count} compatibility depths, exit and vanilla comparison clone.");
                 }
             }
             catch (Exception e)
             {
-                Mod.log.Warn("Metro Studio: station clone registration failed, "
-                    + "builds fall back to vanilla SubwayStation01: " + e.Message);
+                Mod.log.Warn("Metro Studio: station clone registration failed: " + e.Message);
                 _failed = true;
             }
+        }
+
+        private void MapExistingDepth(Dictionary<int, Entity> clones, int depth, string name)
+        {
+            if (clones.ContainsKey(depth)) return;
+            var e = FindExisting(name);
+            if (e != Entity.Null) clones[depth] = e;
+        }
+
+        private static ObjectSubNetInfo FindNativeRail(BuildingPrefab vanilla)
+        {
+            if (!vanilla.TryGet<ObjectSubNets>(out var nets) || nets.m_SubNets == null) return null;
+            foreach (var net in nets.m_SubNets)
+                if (NameOf(net.m_NetPrefab) == TrackPrefabName) return net;
+            return null;
         }
 
         private Entity FindExisting(string name)
@@ -269,7 +286,7 @@ namespace MetroStudio
         /// </summary>
         private static BuildingPrefab MakePlatformClone(
             BuildingPrefab source, string name, float shiftY,
-            NetPrefab plainTrack)
+            NetPrefab plainTrack, BuildingPrefab vanilla = null, ObjectSubNetInfo donor = null)
         {
             var clone = (BuildingPrefab)source.Clone(name);
             // Mesh 0 is the platform structure; mesh 1 is the
@@ -318,49 +335,53 @@ namespace MetroStudio
             terraform.m_DontLower = true;
 
             PruneSubObjects(clone, keep: info =>
-                info.m_Position.y >= 10f && info.m_ParentMesh != 1);
+                info.m_Position.y >= 10f && info.m_ParentMesh != 1
+                && (donor == null || NameOf(info.m_Object) != StopPrefabName));
             ShiftSubObjects(clone, shiftY);
-            // Track subnet: swap the elevated Station Middle
-            // track for the plain Double Subway Track with the
-            // Tunnel upgrade, exactly what vanilla SubwayStation01
-            // carries underground. The platform visual comes from
-            // the building mesh now, and plain-track tunnel nodes
-            // are what the underground track tool snaps to; the
-            // Elevated composition nodes did not connect
-            // (in-game 2026-12-15). Ends extended to x=+-100 like
-            // SubwayStation01 (source ends at +-92).
-            PruneSubNets(clone, keep: info =>
-                NameOf(info.m_NetPrefab).Contains("Subway Track"));
-            if (clone.TryGet<ObjectSubNets>(out var subNets)
-                && subNets.m_SubNets != null)
+            if (donor != null)
             {
-                var copies = new ObjectSubNetInfo[subNets.m_SubNets.Length];
-                for (int i = 0; i < copies.Length; i++)
+                // B1 is an exact copy of the vanilla rail. Other
+                // depths offset each authored point exactly once.
+                float delta = 10f + shiftY - donor.m_BezierCurve.a.y;
+                CopyNativeRailAndStops(clone, vanilla, donor, delta);
+            }
+            else
+            {
+                // Historical geometry retained under the old names for saves.
+                // New builds never take this forced-Tunnel branch.
+                PruneSubNets(clone, keep: info =>
+                    NameOf(info.m_NetPrefab).Contains("Subway Track"));
+                if (clone.TryGet<ObjectSubNets>(out var subNets)
+                    && subNets.m_SubNets != null)
                 {
-                    var src = subNets.m_SubNets[i];
-                    copies[i] = new ObjectSubNetInfo
+                    var copies = new ObjectSubNetInfo[subNets.m_SubNets.Length];
+                    for (int i = 0; i < copies.Length; i++)
                     {
-                        m_NetPrefab = src.m_NetPrefab,
-                        m_BezierCurve = src.m_BezierCurve,
-                        m_NodeIndex = src.m_NodeIndex,
-                        m_ParentMesh = src.m_ParentMesh,
-                        m_Upgrades = src.m_Upgrades,
-                    };
-                }
-                subNets.m_SubNets = copies;
-                foreach (var info in subNets.m_SubNets)
-                {
-                    if (plainTrack != null) info.m_NetPrefab = plainTrack;
-                    info.m_Upgrades = new[]
-                        { NetPieceRequirements.Tunnel };
-                    var curve = info.m_BezierCurve;
-                    curve.a = new float3(Math.Sign(curve.a.x) * 100f,
-                        curve.a.y + shiftY, curve.a.z);
-                    curve.b.y += shiftY;
-                    curve.c.y += shiftY;
-                    curve.d = new float3(Math.Sign(curve.d.x) * 100f,
-                        curve.d.y + shiftY, curve.d.z);
-                    info.m_BezierCurve = curve;
+                        var src = subNets.m_SubNets[i];
+                        copies[i] = new ObjectSubNetInfo
+                        {
+                            m_NetPrefab = src.m_NetPrefab,
+                            m_BezierCurve = src.m_BezierCurve,
+                            m_NodeIndex = src.m_NodeIndex,
+                            m_ParentMesh = src.m_ParentMesh,
+                            m_Upgrades = src.m_Upgrades,
+                        };
+                    }
+                    subNets.m_SubNets = copies;
+                    foreach (var info in subNets.m_SubNets)
+                    {
+                        if (plainTrack != null) info.m_NetPrefab = plainTrack;
+                        info.m_Upgrades = new[]
+                            { NetPieceRequirements.Tunnel };
+                        var curve = info.m_BezierCurve;
+                        curve.a = new float3(Math.Sign(curve.a.x) * 100f,
+                            curve.a.y + shiftY, curve.a.z);
+                        curve.b.y += shiftY;
+                        curve.c.y += shiftY;
+                        curve.d = new float3(Math.Sign(curve.d.x) * 100f,
+                            curve.d.y + shiftY, curve.d.z);
+                        info.m_BezierCurve = curve;
+                    }
                 }
             }
 
@@ -380,6 +401,61 @@ namespace MetroStudio
             return clone;
         }
 
+        private static void CopyNativeRailAndStops(BuildingPrefab clone,
+            BuildingPrefab vanilla, ObjectSubNetInfo donor, float delta)
+        {
+            if (!clone.TryGet<ObjectSubNets>(out var nets)
+                || !vanilla.TryGet<ObjectSubNets>(out var vanillaNets)
+                || !clone.TryGet<ObjectSubObjects>(out var objects)
+                || !vanilla.TryGet<ObjectSubObjects>(out var vanillaObjects)
+                || vanillaObjects.m_SubObjects == null)
+                throw new InvalidOperationException("Missing vanilla rail/stop components.");
+            var curve = donor.m_BezierCurve;
+            curve.a.y += delta;
+            curve.b.y += delta;
+            curve.c.y += delta;
+            curve.d.y += delta;
+            nets.m_InvertWhen = vanillaNets.m_InvertWhen;
+            nets.m_SubNets = new[] { new ObjectSubNetInfo
+            {
+                m_NetPrefab = donor.m_NetPrefab,
+                m_BezierCurve = curve,
+                m_NodeIndex = donor.m_NodeIndex,
+                m_ParentMesh = donor.m_ParentMesh,
+                // The working vanilla underground station needs no
+                // forced Tunnel upgrade on this owned rail segment.
+                m_Upgrades = donor.m_Upgrades == null ? null
+                    : (NetPieceRequirements[])donor.m_Upgrades.Clone(),
+            }};
+
+            var children = new List<ObjectSubObjectInfo>(objects.m_SubObjects);
+            int stops = 0;
+            foreach (var child in vanillaObjects.m_SubObjects)
+            {
+                if (NameOf(child.m_Object) != StopPrefabName
+                    || Math.Abs(child.m_Position.y - donor.m_BezierCurve.a.y) > 0.1f) continue;
+                children.Add(CopySubObject(child, delta));
+                stops++;
+            }
+            if (stops != 2)
+                throw new InvalidOperationException($"Expected two vanilla integrated subway stops, found {stops}.");
+            objects.m_SubObjects = children.ToArray();
+        }
+
+        private static ObjectSubObjectInfo CopySubObject(ObjectSubObjectInfo src, float shiftY)
+            => new ObjectSubObjectInfo
+            {
+                m_Object = src.m_Object,
+                m_Position = src.m_Position + new float3(0f, shiftY, 0f),
+                m_Rotation = src.m_Rotation,
+                m_ParentMesh = src.m_ParentMesh,
+                m_GroupIndex = src.m_GroupIndex,
+                m_Probability = src.m_Probability,
+                m_Age = src.m_Age,
+                m_PreserveAge = src.m_PreserveAge,
+                m_ColorVariation = src.m_ColorVariation,
+            };
+
         private static void ShiftSubObjects(
             BuildingPrefab clone, float shiftY)
         {
@@ -387,22 +463,7 @@ namespace MetroStudio
                 || subObjects.m_SubObjects == null) return;
             var copies = new ObjectSubObjectInfo[subObjects.m_SubObjects.Length];
             for (int i = 0; i < copies.Length; i++)
-            {
-                var src = subObjects.m_SubObjects[i];
-                copies[i] = new ObjectSubObjectInfo
-                {
-                    m_Object = src.m_Object,
-                    m_Position = src.m_Position
-                        + new float3(0f, shiftY, 0f),
-                    m_Rotation = src.m_Rotation,
-                    m_ParentMesh = src.m_ParentMesh,
-                    m_GroupIndex = src.m_GroupIndex,
-                    m_Probability = src.m_Probability,
-                    m_Age = src.m_Age,
-                    m_PreserveAge = src.m_PreserveAge,
-                    m_ColorVariation = src.m_ColorVariation,
-                };
-            }
+                copies[i] = CopySubObject(subObjects.m_SubObjects[i], shiftY);
             subObjects.m_SubObjects = copies;
         }
 

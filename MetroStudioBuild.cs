@@ -81,6 +81,7 @@ namespace MetroStudio
                     if (frame - _buildFrame >= 6)
                     {
                         int tagged = TagTemporaries();
+                        AuditGeneratedRails(temporaries: true);
                         Mod.log.Info($"Metro Studio: build group {_groupId}, "
                             + $"{tagged} temporaries tagged, allowApply={GetAllowApply()}.");
                         _buildStep = BuildStep.Applying;
@@ -130,8 +131,16 @@ namespace MetroStudio
                 string mode = "surface";
                 if (_vanillaProbe)
                 {
-                    prefab = FindPrefab("SubwayStation01");
-                    mode = "vanilla-b1";
+                    if (Mod.Settings?.VanillaB1CloneProbe == true)
+                    {
+                        prefab = clones.IsReady(clones.VanillaB1Clone) ? clones.VanillaB1Clone : Entity.Null;
+                        mode = "vanilla-b1-clone";
+                    }
+                    else
+                    {
+                        prefab = FindPrefab("SubwayStation01");
+                        mode = "vanilla-b1";
+                    }
                 }
                 else if (p.Surface)
                     prefab = FindPrefab("SubwayStation02");
@@ -150,7 +159,7 @@ namespace MetroStudio
                             _ownAssetPlatforms.Add(p);
                         }
                     }
-                    mode = prefab != Entity.Null ? "editor-depth" : "runtime-depth";
+                    mode = prefab != Entity.Null ? "editor-depth" : "native-rail-depth";
                     if (prefab == Entity.Null)
                         prefab = clones.PlatformPrefabForDepth(p.Depth);
                 }
@@ -247,7 +256,7 @@ namespace MetroStudio
                     Mod.log.Info($"Metro Studio [probe] authored subnet '{name}': "
                         + $"localY={net.m_Curve.a.y:F2}/{net.m_Curve.d.y:F2} "
                         + $"upgrades={net.m_Upgrades.m_General} "
-                        + $"parentMesh={net.m_ParentMesh} nodes={net.m_NodeIndex}.");
+                        + $"parentMesh={net.m_ParentMesh} nodes={net.m_NodeIndex} snapping={net.m_Snapping}.");
                 if (name == "Double Subway Track"
                     && Math.Abs(net.m_Curve.a.y - depth) <= TrackHeightTolerance
                     && Math.Abs(net.m_Curve.d.y - depth) <= TrackHeightTolerance)
@@ -539,6 +548,7 @@ namespace MetroStudio
             bool complete = objects == _emittedObjects
                 && pedEdges >= _emittedPedSegments
                 && platformsWithRail == _expectedPlatforms.Count;
+            AuditGeneratedRails(temporaries: false);
             Mod.log.Info($"Metro Studio [probe] result: platforms with rail nodes "
                 + $"{platformsWithRail}/{_expectedPlatforms.Count}; complete={complete}.");
             if (members > 0)
@@ -595,15 +605,23 @@ namespace MetroStudio
             Mod.log.Info($"Metro Studio [probe] live platform: entity={building.Index} origin={position} "
                 + $"terrainY={(sampled ? terrainY.ToString("F2", Inv) : "unknown")} "
                 + $"targetTrackY={targetY:F2} originOk={originOk}.");
-            if (!EntityManager.HasBuffer<Game.Net.SubNet>(building)) return false;
+            if (!EntityManager.HasBuffer<Game.Net.SubNet>(building))
+            {
+                Mod.log.Warn("Metro Studio [probe] live platform has no SubNet buffer.");
+                return false;
+            }
             bool rail = false;
             var children = EntityManager.GetBuffer<Game.Net.SubNet>(building, true);
+            Mod.log.Info($"Metro Studio [probe] live platform child subnets={children.Length}.");
             for (int i = 0; i < children.Length; i++)
             {
                 Entity child = children[i].m_SubNet;
-                if (!EntityManager.Exists(child) || EntityManager.HasComponent<Deleted>(child)
-                    || !EntityManager.HasComponent<Edge>(child)
-                    || !EntityManager.HasComponent<PrefabRef>(child)) continue;
+                bool exists = EntityManager.Exists(child) && !EntityManager.HasComponent<Deleted>(child);
+                bool hasEdge = exists && EntityManager.HasComponent<Edge>(child);
+                bool hasPrefab = exists && EntityManager.HasComponent<PrefabRef>(child);
+                Mod.log.Info($"Metro Studio [probe] child subnet={child.Index} live={exists}"
+                    + $" edge={hasEdge} prefab={(hasPrefab ? PrefabName(EntityManager.GetComponentData<PrefabRef>(child).m_Prefab) : "<none>")}.");
+                if (!hasEdge || !hasPrefab) continue;
                 string name = PrefabName(EntityManager.GetComponentData<PrefabRef>(child).m_Prefab);
                 if (name.IndexOf("Subway Track", StringComparison.OrdinalIgnoreCase) < 0) continue;
                 var edge = EntityManager.GetComponentData<Edge>(child);
@@ -621,6 +639,35 @@ namespace MetroStudio
                 rail |= a && b;
             }
             return rail && (expected.Surface || originOk);
+        }
+
+        // An edge might materialize without being attached to the
+        // station's SubNet buffer. Report that separately, not as success.
+        private void AuditGeneratedRails(bool temporaries)
+        {
+            var query = GetEntityQuery(
+                ComponentType.ReadOnly<MetroStationMember>(),
+                ComponentType.ReadOnly<Edge>(),
+                ComponentType.ReadOnly<PrefabRef>(),
+                ComponentType.Exclude<Deleted>());
+            using var edges = query.ToEntityArray(Allocator.Temp);
+            int count = 0;
+            string phase = temporaries ? "before Apply" : "after Apply";
+            foreach (var e in edges)
+            {
+                if (EntityManager.HasComponent<Temp>(e) != temporaries
+                    || EntityManager.GetComponentData<MetroStationMember>(e).GroupId != _groupId) continue;
+                string name = PrefabName(EntityManager.GetComponentData<PrefabRef>(e).m_Prefab);
+                if (name.IndexOf("Subway Track", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                var edge = EntityManager.GetComponentData<Edge>(e);
+                var owner = EntityManager.HasComponent<Owner>(e)
+                    ? EntityManager.GetComponentData<Owner>(e).m_Owner : Entity.Null;
+                Mod.log.Info($"Metro Studio [probe] {phase} rail candidate '{name}' edge={e.Index}"
+                    + $" owner={(owner == Entity.Null ? "none" : owner.Index.ToString())}"
+                    + $" start={edge.m_Start.Index} end={edge.m_End.Index}.");
+                count++;
+            }
+            Mod.log.Info($"Metro Studio [probe] {phase} tagged rail edges={count}.");
         }
 
         private bool LogRailNode(Entity node, Entity rail, string end, float targetY, bool checkDepth)

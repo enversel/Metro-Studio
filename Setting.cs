@@ -49,6 +49,10 @@ namespace MetroStudio
         [SettingsUISection(TabGeneral, GroupStation)]
         public bool VanillaB1Probe { get; set; }
 
+        /// <summary>Use an unchanged named clone for the B1 comparison.</summary>
+        [SettingsUISection(TabGeneral, GroupStation)]
+        public bool VanillaB1CloneProbe { get; set; }
+
         /// <summary>Q/E rotation step while placing, degrees.</summary>
         [SettingsUISection(TabGeneral, GroupStation)]
         [SettingsUISlider(min = 1, max = 45, step = 1, scalarMultiplier = 1)]
@@ -89,6 +93,7 @@ namespace MetroStudio
             DepthStart = -20;
             DepthStep = 10;
             VanillaB1Probe = false;
+            VanillaB1CloneProbe = false;
             RotationStep = 5;
             MaxExits = 12;
             ShaftClearance = 8;
