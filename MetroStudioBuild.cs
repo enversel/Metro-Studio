@@ -206,7 +206,25 @@ namespace MetroStudio
                 }
             }
             else
-                Mod.log.Info("Metro Studio [probe] baseline: one vanilla B1 station only; extra planned exits and walk segments are intentionally not emitted.");
+                Mod.log.Info("Metro Studio [probe] baseline: one vanilla B1 station only; the station's own rail and access path are included, extra planned exits and free paths are not.");
+
+            var ownedCourses = new List<OwnedStationCourse>();
+            try
+            {
+                foreach (var o in _expectedObjects)
+                {
+                    int start = ownedCourses.Count;
+                    PrepareOwnedSubnets(o.Prefab, o.Origin,
+                        quaternion.RotateY(math.radians(o.Angle)), ownedCourses);
+                    if (ownedCourses.Count == start)
+                        throw new InvalidOperationException($"No authored networks for '{PrefabName(o.Prefab)}'.");
+                }
+            }
+            catch (Exception e)
+            {
+                RefuseBuild("assetUnavailable", "could not prepare station subnets: " + e.Message);
+                return;
+            }
 
             _groupId = (int)(DateTime.UtcNow.Ticks & 0x7fffffff);
             _definitions.Clear();
@@ -216,11 +234,14 @@ namespace MetroStudio
             BuilderState.BuildStatus = "building";
             foreach (var o in _expectedObjects)
                 EmitObject(o.Prefab, o.Origin, o.Angle);
+            foreach (var course in ownedCourses)
+                EmitOwnedStationCourse(course);
             _emittedObjects = _expectedObjects.Count;
             _expectedPedPrefab = path;
             _emittedPedSegments = _vanillaProbe ? 0 : EmitConnections(path, station);
             Mod.log.Info($"Metro Studio [probe] emitted {_emittedObjects} objects, "
-                + $"{_emittedPedSegments} pedestrian segments (group {_groupId}).");
+                + $"{ownedCourses.Count} owned subnets and "
+                + $"{_emittedPedSegments} free pedestrian segments (group {_groupId}).");
             _buildStep = BuildStep.Materializing;
             _buildFrame = frame;
         }
@@ -499,7 +520,9 @@ namespace MetroStudio
                     members++;
                     if (EntityManager.HasComponent<Edge>(e)
                         && EntityManager.HasComponent<PrefabRef>(e)
-                        && EntityManager.GetComponentData<PrefabRef>(e).m_Prefab == _expectedPedPrefab)
+                        && EntityManager.GetComponentData<PrefabRef>(e).m_Prefab == _expectedPedPrefab
+                        && (!EntityManager.HasComponent<Owner>(e)
+                            || EntityManager.GetComponentData<Owner>(e).m_Owner == Entity.Null))
                     {
                         pedEdges++;
                         var edge = EntityManager.GetComponentData<Edge>(e);
