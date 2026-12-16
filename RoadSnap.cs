@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Colossal.Collections;
 using Colossal.Mathematics;
 using Game.Common;
+using Game.Buildings;
 using Game.Net;
 using Game.Prefabs;
 using Game.Tools;
@@ -59,9 +60,23 @@ namespace MetroStudio
         /// </summary>
         public bool TrySnap(float3 cursor, float footprintWidth,
             float maxCurbDistance, out float3 centre, out double angleDeg)
+            => TrySnap(cursor, footprintWidth, maxCurbDistance, false,
+                out centre, out angleDeg, out _);
+
+        // Use only road edges the native building-connection system can
+        // register buildings on. Unlike the visual snap, face the lot front
+        // towards the carriageway, regardless of the road's drawing direction.
+        public bool TrySnapBuilding(float3 cursor, int lotDepth, float maxCurbDistance,
+            out float3 centre, out double angleDeg, out Entity road)
+            => TrySnap(cursor, lotDepth * 8f, maxCurbDistance, true,
+                out centre, out angleDeg, out road);
+
+        private bool TrySnap(float3 cursor, float footprintWidth, float maxCurbDistance,
+            bool buildingFront, out float3 centre, out double angleDeg, out Entity road)
         {
             centre = cursor;
             angleDeg = 0;
+            road = Entity.Null;
             if (_netSearch == null) return false;
 
             float radius = maxCurbDistance + 40f;
@@ -95,15 +110,21 @@ namespace MetroStudio
                         || !_em.HasComponent<EdgeGeometry>(e)) continue;
                     if (IsTunnel(e)) continue;
 
+                    if (buildingFront && (!_em.HasBuffer<ConnectedBuilding>(e)
+                        || !_em.HasComponent<Curve>(e))) continue;
+                    var centreLine = buildingFront
+                        ? _em.GetComponentData<Curve>(e).m_Bezier : default;
                     var g = _em.GetComponentData<EdgeGeometry>(e);
-                    Consider(g.m_Start.m_Left, cursor, footprintWidth,
+                    float previousDist = bestDist;
+                    Consider(g.m_Start.m_Left, cursor, footprintWidth, buildingFront, centreLine,
                         ref bestDist, ref found, ref bestCentre, ref bestAngle);
-                    Consider(g.m_Start.m_Right, cursor, footprintWidth,
+                    Consider(g.m_Start.m_Right, cursor, footprintWidth, buildingFront, centreLine,
                         ref bestDist, ref found, ref bestCentre, ref bestAngle);
-                    Consider(g.m_End.m_Left, cursor, footprintWidth,
+                    Consider(g.m_End.m_Left, cursor, footprintWidth, buildingFront, centreLine,
                         ref bestDist, ref found, ref bestCentre, ref bestAngle);
-                    Consider(g.m_End.m_Right, cursor, footprintWidth,
+                    Consider(g.m_End.m_Right, cursor, footprintWidth, buildingFront, centreLine,
                         ref bestDist, ref found, ref bestCentre, ref bestAngle);
+                    if (bestDist < previousDist) road = e;
                 }
 
                 if (!found) return false;
@@ -130,7 +151,7 @@ namespace MetroStudio
         }
 
         private static void Consider(Bezier4x3 curve, float3 cursor,
-            float footprintWidth, ref float bestDist, ref bool found,
+            float footprintWidth, bool buildingFront, Bezier4x3 centreLine, ref float bestDist, ref bool found,
             ref float3 bestCentre, ref double bestAngle)
         {
             if (!math.all(math.isfinite(curve.a))
@@ -143,13 +164,24 @@ namespace MetroStudio
             float2 tangent = math.normalizesafe(MathUtils.Tangent(curve, t).xz);
             if (math.lengthsq(tangent) < 0.5f) return;
 
-            // Outward normal: the side the cursor is on, so the
-            // footprint lands beside the road, not on top of it.
             var normal = new float2(-tangent.y, tangent.x);
-            float2 toCursor = cursor.xz - curbPoint.xz;
-            if (math.dot(normal, toCursor) < 0) normal = -normal;
+            float2 outward = cursor.xz - curbPoint.xz;
+            if (buildingFront)
+            {
+                MathUtils.Distance(centreLine.xz, curbPoint.xz, out float roadT);
+                outward = curbPoint.xz - MathUtils.Position(centreLine, roadT).xz;
+                if (math.abs(math.dot(normal, outward)) < 0.1f) return;
+            }
+            if (math.dot(normal, outward) < 0) normal = -normal;
 
-            float2 centreXZ = curbPoint.xz + normal * (footprintWidth * 0.5f);
+            // Local +Z faces right of local +X. Reverse the tangent
+            // when necessary so the vanilla lot's +Z faces the road.
+            if (buildingFront && math.dot(new float2(-tangent.y, tangent.x), normal) > 0)
+                tangent = -tangent;
+
+            float offset = footprintWidth * 0.5f;
+            if (buildingFront && footprintWidth > 0f) offset += 0.25f;
+            float2 centreXZ = curbPoint.xz + normal * offset;
             bestDist = dist;
             found = true;
             bestCentre = new float3(centreXZ.x, curbPoint.y, centreXZ.y);

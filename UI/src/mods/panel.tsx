@@ -290,7 +290,7 @@ export const MetroStudioPanel = () => {
           {buildStatus === "building"
             ? t("overlay.building", "Building...")
             : buildStatus === "probeDone"
-              ? t("overlay.probeDone", "Vanilla B1 placed. Test both track ends.")
+              ? t("overlay.probeDone", "Vanilla B1 placed. Check road services and actual boarding.")
               : buildStatus === "done"
                 ? t("overlay.buildDone", "Station parts placed. Check track and passenger connections in game.")
                 : buildStatus === "partial"
@@ -299,7 +299,9 @@ export const MetroStudioPanel = () => {
                     ? t("overlay.assetUnavailable", "Build blocked: a required prefab or terrain sample is unavailable. Check the log.")
                     : buildStatus === "probePlan"
                       ? t("overlay.probePlan", "The B1 probe needs exactly one underground platform at −20 m.")
-                      : buildStatus === "failed" || buildStatus === "invalid"
+                      : buildStatus === "probeRoad"
+                        ? t("overlay.probeRoad", "Place the B1 platform again with its entrance snapped to a ground road.")
+                        : buildStatus === "failed" || buildStatus === "invalid"
                         ? t("overlay.buildFailed", "Build failed. Check the log.")
                         : t("overlay.confirmHint", "Confirm to build the station.")}
         </div>

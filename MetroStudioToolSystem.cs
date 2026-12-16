@@ -332,6 +332,28 @@ namespace MetroStudio
                     _snapSuppressed = false;
             }
 
+            bool probePlatform = BuilderState.Phase == MetroStudioUISystem.PhasePlatform
+                && !BuilderState.SurfaceMode && Mod.Settings?.VanillaB1Probe == true;
+            if (probePlatform && !_snapSuppressed)
+            {
+                var prefab = FindPrefab("SubwayStation01");
+                if (prefab != Entity.Null && EntityManager.HasComponent<BuildingData>(prefab))
+                {
+                    _snap ??= new RoadSnap(EntityManager, World);
+                    int lotDepth = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y;
+                    if (_snap.TrySnapBuilding(cursor, lotDepth, ExitSnapDistance,
+                            out var centre, out double angle, out _)
+                        && TrySampleTerrainY(centre.x, centre.z, out var groundY))
+                    {
+                        BuilderState.GhostX = centre.x;
+                        BuilderState.GhostY = groundY;
+                        BuilderState.GhostZ = centre.z;
+                        BuilderState.GhostAngleDeg = angle;
+                        BuilderState.GhostSnapped = true;
+                    }
+                }
+            }
+
             bool wantsSnap = !_snapSuppressed
                 && (BuilderState.Phase == MetroStudioUISystem.PhaseExit
                     || BuilderState.SurfaceMode);

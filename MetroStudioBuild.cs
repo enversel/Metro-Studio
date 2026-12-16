@@ -51,6 +51,7 @@ namespace MetroStudio
             = new List<(Entity, float3, float)>();
         private Entity _expectedPedPrefab;
         private bool _vanillaProbe;
+        private Entity _probeRoad;
 
         private const float PedPieceLength = 40f;
         private const float PlatformWalkOffset = 1f;
@@ -125,6 +126,7 @@ namespace MetroStudio
             _builtGroundYs.Clear();
             _expectedPlatforms.Clear();
             _expectedObjects.Clear();
+            _probeRoad = Entity.Null;
             foreach (var p in platforms)
             {
                 Entity prefab = Entity.Null;
@@ -177,6 +179,11 @@ namespace MetroStudio
                 }
                 var origin = new float3((float)p.X, groundY, (float)p.Z);
                 var angle = (float)p.AngleDeg;
+                if (_vanillaProbe && !TryCheckProbeRoad(prefab, origin, angle))
+                {
+                    RefuseBuild("probeRoad", "B1 lot front is not snapped to a valid ground road.");
+                    return;
+                }
                 _builtGroundYs[p] = groundY;
                 _expectedPlatforms.Add((prefab, origin, (float)p.Depth, p.Surface));
                 _expectedObjects.Add((prefab, origin, angle));
@@ -358,6 +365,34 @@ namespace MetroStudio
                 (float)(z - localX * sin + localZ * cos));
         }
 
+        private bool TryCheckProbeRoad(Entity prefab, float3 origin, float angle)
+        {
+            int lotDepth = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y;
+            if (lotDepth <= 0) return false;
+            var transform = new Game.Objects.Transform
+            {
+                m_Position = origin,
+                m_Rotation = quaternion.RotateY(math.radians(angle)),
+            };
+            var front = Game.Buildings.BuildingUtils.CalculateFrontPosition(transform, lotDepth);
+            _snap ??= new RoadSnap(EntityManager, World);
+            if (!_snap.TrySnapBuilding(front, 0, 2f, out var curb, out var curbAngle, out var road))
+                return false;
+
+            // Require the frontage to face that curb, not an unrelated
+            // road behind or across the entrance. Never move the confirmed plan.
+            var forward = math.rotate(transform.m_Rotation, new float3(0, 0, 1));
+            var curbForward = math.rotate(quaternion.RotateY(math.radians((float)curbAngle)),
+                new float3(0, 0, 1));
+            if (math.dot(forward, curbForward) < 0.95f
+                || math.abs(front.y - curb.y) > 2f) return false;
+
+            _probeRoad = road;
+            Mod.log.Info($"Metro Studio [road probe] candidate={road.Index}:{road.Version} "
+                + $"front={front} curb={curb} lotDepth={lotDepth}.");
+            return true;
+        }
+
         private void EmitObject(Entity prefab, float3 position,
             float angleDeg)
         {
@@ -487,6 +522,9 @@ namespace MetroStudio
                     EntityManager.SetComponentData(e, member);
                 else
                     EntityManager.AddComponentData(e, member);
+                if (_vanillaProbe && EntityManager.HasComponent<Game.Objects.Transform>(e)
+                    && FindExpectedObject(e, new HashSet<int>()) == 0)
+                    RoadAccessAuditSystem.Log(EntityManager, e, _probeRoad, _groupId, "pre-apply");
                 tagged++;
             }
             return tagged;
@@ -545,6 +583,9 @@ namespace MetroStudio
                         {
                             matchedObjects.Add(index);
                             objects++;
+                            if (_vanillaProbe && index == 0)
+                                World.GetOrCreateSystemManaged<RoadAccessAuditSystem>()
+                                    .CheckAfterApply(e, _probeRoad, _groupId);
                             // Platforms are emitted before entrances.
                             if (index < _expectedPlatforms.Count && InspectPlatformRail(e, index))
                                 platformsWithRail++;

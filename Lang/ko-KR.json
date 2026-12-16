@@ -69,9 +69,10 @@
   "diag.someBroken": "검사에서 일부 출구–플랫폼 연결을 찾지 못했어요 (3D에서 빨간색).",
   "settings.VanillaB1Probe.label": "바닐라 B1 비교 테스트",
   "settings.VanillaB1Probe.desc": "-20m 지하 플랫폼 하나를 바닐라 역으로 건설합니다. 계획한 추가 출구·통로는 건설하지 않습니다.",
-  "overlay.probeDone": "바닐라 B1 역을 배치했어요. 양쪽 선로 접속을 확인해 주세요.",
+  "overlay.probeDone": "바닐라 B1 역을 배치했어요. 도로·전기·상하수도와 실제 승하차를 확인해 주세요.",
   "overlay.buildPartial": "일부 부품만 건설됐어요. 로그를 확인하고, 다시 시도하려면 테스트 세이브를 불러오세요.",
   "overlay.assetUnavailable": "필수 프리팹 또는 지형 높이를 확인하지 못해 건설을 중단했어요. 로그를 확인해 주세요.",
+  "overlay.probeRoad": "B1 승강장을 지상 도로 가까이에 다시 배치해 역 입구를 도로에 맞춰 주세요.",
   "overlay.probePlan": "B1 비교 테스트에는 깊이 -20m의 지하 플랫폼이 정확히 하나 필요해요.",
   "settings.VanillaB1CloneProbe.label": "바닐라 B1 비교에 복제본 사용",
   "settings.VanillaB1CloneProbe.desc": "바닐라 B1 비교 테스트가 켜진 경우에만, 원본 대신 구성은 그대로인 이름만 다른 역 프리팹을 배치합니다."
