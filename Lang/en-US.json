@@ -73,6 +73,8 @@
   "overlay.buildPartial": "Only some parts were built. Check the log and reload your test save before retrying.",
   "overlay.assetUnavailable": "Build blocked: a required prefab or terrain sample is unavailable. Check the log.",
   "overlay.probeRoad": "Place the B1 platform again with its entrance snapped to a ground road.",
+  "overlay.splitB1Road": "Snap the B1 exit to a ground road and try again.",
+  "overlay.splitB1Preview": "The game did not connect the exit or platform. No parts were built. Check the log.",
   "overlay.probePlan": "The B1 comparison test needs exactly one underground platform at -20 m.",
   "settings.VanillaB1CloneProbe.label": "Use clone for the vanilla B1 comparison",
   "settings.VanillaB1CloneProbe.desc": "When the B1 comparison test is enabled, place a renamed but otherwise unchanged copy of the vanilla station."

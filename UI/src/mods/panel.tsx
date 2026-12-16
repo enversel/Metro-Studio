@@ -301,9 +301,13 @@ export const MetroStudioPanel = () => {
                       ? t("overlay.probePlan", "The B1 probe needs exactly one underground platform at −20 m.")
                       : buildStatus === "probeRoad"
                         ? t("overlay.probeRoad", "Place the B1 platform again with its entrance snapped to a ground road.")
-                        : buildStatus === "failed" || buildStatus === "invalid"
-                        ? t("overlay.buildFailed", "Build failed. Check the log.")
-                        : t("overlay.confirmHint", "Confirm to build the station.")}
+                        : buildStatus === "splitB1Road"
+                          ? t("overlay.splitB1Road", "Snap the B1 exit to a ground road and try again.")
+                          : buildStatus === "splitB1Preview"
+                            ? t("overlay.splitB1Preview", "The game did not connect the exit or platform. No parts were built. Check the log.")
+                            : buildStatus === "failed" || buildStatus === "invalid"
+                              ? t("overlay.buildFailed", "Build failed. Check the log.")
+                              : t("overlay.confirmHint", "Confirm to build the station.")}
         </div>
       )}
 

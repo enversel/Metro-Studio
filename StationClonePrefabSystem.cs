@@ -44,6 +44,8 @@ namespace MetroStudio
             { -10, -15, -20, -25, -30, -35, -40, -45, -50 };
         private const string TrackPrefabName = "Double Subway Track";
         private const string StopPrefabName = "Integrated Subway Stop - Middle";
+        private const string AccessB1RootName = "MetroStudio B1 Street Access";
+        private const string AccessB1PlatformName = "MetroStudio B1 Station Platform";
         private const string VanillaB1CloneName = "MetroStudio B1 Vanilla Comparison";
 
         private PrefabSystem _prefabs;
@@ -55,6 +57,8 @@ namespace MetroStudio
         /// stations built before depth clones still resolve.</summary>
         public Entity PlatformPrefab { get; private set; }
         public Entity ExitPrefab { get; private set; }
+        public Entity AccessB1Root { get; private set; }
+        public Entity AccessB1Platform { get; private set; }
         public Entity VanillaB1Clone { get; private set; }
         private readonly Dictionary<int, Entity> _depthClones =
             new Dictionary<int, Entity>();
@@ -64,7 +68,8 @@ namespace MetroStudio
 
         private bool AllRegistered => PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null
             && VanillaB1Clone != Entity.Null && _depthClones.Count >= CloneDepths.Length
-            && _nativeDepthClones.Count >= CloneDepths.Length;
+            && _nativeDepthClones.Count >= CloneDepths.Length
+            && AccessB1Root != Entity.Null && AccessB1Platform != Entity.Null;
 
         /// <summary>Depth clone whose track sits at the given
         /// depth with the building origin at ground level, or
@@ -116,6 +121,10 @@ namespace MetroStudio
                     PlatformPrefab = FindExisting(PlatformPrefabName);
                 if (ExitPrefab == Entity.Null)
                     ExitPrefab = FindExisting(ExitPrefabName);
+                if (AccessB1Root == Entity.Null)
+                    AccessB1Root = FindExisting(AccessB1RootName);
+                if (AccessB1Platform == Entity.Null)
+                    AccessB1Platform = FindExisting(AccessB1PlatformName);
                 if (VanillaB1Clone == Entity.Null)
                     VanillaB1Clone = FindExisting(VanillaB1CloneName);
                 foreach (int depth in CloneDepths)
@@ -186,6 +195,9 @@ namespace MetroStudio
                                 NativeDepthCloneName(depth), depth - 10f, track, source, donor));
                             if (e != Entity.Null) _nativeDepthClones[depth] = e;
                         }
+                if (track != null && donor != null)
+                    RegisterSplitB1(source, platformSource, track, donor);
+
                 if (RegisteredFrame < 0 && ExitPrefab != Entity.Null)
                 {
                     RegisteredFrame = UnityEngine.Time.frameCount;
@@ -468,21 +480,22 @@ namespace MetroStudio
         }
 
         /// <summary>Entrance only: no track, no stops, no station.</summary>
-        private static BuildingPrefab MakeExitClone(BuildingPrefab source)
+        private static BuildingPrefab MakeExitClone(BuildingPrefab source, bool stationRoot = false)
         {
-            var clone = (BuildingPrefab)source.Clone(ExitPrefabName);
+            var clone = (BuildingPrefab)source.Clone(stationRoot ? AccessB1RootName : ExitPrefabName);
             PruneSubObjects(clone, keep: info =>
                 info.m_Position.y > -10f
                 && NameOf(info.m_Object) != "Integrated Subway Stop - Middle");
             PruneSubNets(clone, keep: info =>
                 NameOf(info.m_NetPrefab) == "Invisible Pedestrian Path");
 
-            clone.Remove<TransportStation>();
+            if (!stationRoot) clone.Remove<TransportStation>();
             clone.Remove<UIObject>();
             clone.Remove<Unlockable>();
             clone.Remove<UnlockOnBuild>();
             clone.Remove<ObsoleteIdentifiers>();
             clone.Remove<EffectSource>();
+            if (stationRoot) return clone;
             // The platform carries cost/upkeep; exits are free parts
             // of the same station.
             if (clone.TryGet<PlaceableObject>(out var placeable))
@@ -501,6 +514,33 @@ namespace MetroStudio
             if (clone.TryGet<Workplace>(out var workplace))
                 workplace.m_Workplaces = 0;
             return clone;
+        }
+
+        private void RegisterSplitB1(BuildingPrefab vanilla, BuildingPrefab elevated,
+            NetPrefab track, ObjectSubNetInfo donor)
+        {
+            if (AccessB1Root == Entity.Null)
+                AccessB1Root = Register(MakeExitClone(vanilla, stationRoot: true));
+            if (AccessB1Root == Entity.Null || AccessB1Platform != Entity.Null
+                || !_prefabs.TryGetPrefab<BuildingPrefab>(AccessB1Root, out var root)
+                || root == null) return;
+
+            var platform = MakePlatformClone(elevated, AccessB1PlatformName,
+                -30f, track, vanilla, donor);
+            // The surface root is the only serviced building. ServiceUpgrade
+            // makes the native prefab initializer mark this child NoRoadConnection.
+            platform.Remove<Workplace>();
+            platform.Remove<ServiceConsumption>();
+            if (platform.TryGet<PlaceableObject>(out var placeable))
+            {
+                placeable.m_ConstructionCost = 0;
+                placeable.m_XPReward = 0;
+            }
+            var upgrade = platform.AddComponent<ServiceUpgrade>();
+            upgrade.m_Buildings = new[] { root };
+            upgrade.m_UpgradeCost = 0;
+            upgrade.m_XPReward = 0;
+            AccessB1Platform = Register(platform);
         }
 
         private static string NameOf(PrefabBase prefab)

@@ -354,7 +354,29 @@ namespace MetroStudio
                 }
             }
 
-            bool wantsSnap = !_snapSuppressed
+            bool splitB1Exit = BuilderState.Phase == MetroStudioUISystem.PhaseExit
+                && Mod.Settings?.VanillaB1Probe != true && IsSplitB1PlatformPlan();
+            if (splitB1Exit && !_snapSuppressed)
+            {
+                var prefab = World.GetOrCreateSystemManaged<StationClonePrefabSystem>().AccessB1Root;
+                if (prefab != Entity.Null && EntityManager.HasComponent<BuildingData>(prefab))
+                {
+                    _snap ??= new RoadSnap(EntityManager, World);
+                    int lotDepth = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y;
+                    if (_snap.TrySnapBuilding(cursor, lotDepth, ExitSnapDistance,
+                            out var centre, out double angle, out _)
+                        && TrySampleTerrainY(centre.x, centre.z, out var groundY))
+                    {
+                        BuilderState.GhostX = centre.x;
+                        BuilderState.GhostY = groundY;
+                        BuilderState.GhostZ = centre.z;
+                        BuilderState.GhostAngleDeg = angle;
+                        BuilderState.GhostSnapped = true;
+                    }
+                }
+            }
+
+            bool wantsSnap = !splitB1Exit && !_snapSuppressed
                 && (BuilderState.Phase == MetroStudioUISystem.PhaseExit
                     || BuilderState.SurfaceMode);
             if (wantsSnap)
