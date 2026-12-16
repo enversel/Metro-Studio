@@ -4,7 +4,6 @@ using Game.Buildings;
 using Game.Common;
 using Game.Net;
 using Game.Notifications;
-using Game.Prefabs;
 using Game.Routes;
 using Game.Tools;
 using Unity.Entities;
@@ -176,14 +175,14 @@ namespace MetroStudio
         {
             if (!EntityManager.HasBuffer<IconElement>(owner)) return;
             var icons = EntityManager.GetBuffer<IconElement>(owner, true);
-            var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
+            var prefabs = World.GetOrCreateSystemManaged<Game.Prefabs.PrefabSystem>();
             for (int i = 0; i < icons.Length; i++)
             {
                 var icon = icons[i].m_Icon;
-                if (!EntityManager.HasComponent<PrefabRef>(icon)
+                if (!EntityManager.HasComponent<Game.Prefabs.PrefabRef>(icon)
                     || !EntityManager.HasComponent<Game.Common.Target>(icon)) continue;
-                var prefab = EntityManager.GetComponentData<PrefabRef>(icon).m_Prefab;
-                string name = prefabs.TryGetPrefab<PrefabBase>(prefab, out var asset) && asset != null
+                var prefab = EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(icon).m_Prefab;
+                string name = prefabs.TryGetPrefab<Game.Prefabs.PrefabBase>(prefab, out var asset) && asset != null
                     ? asset.name : prefab.Index.ToString();
                 var target = EntityManager.GetComponentData<Game.Common.Target>(icon).m_Target;
                 Mod.log.Info($"Metro Studio [shaft C2] icon group={group} floor={floor} "
