@@ -56,7 +56,6 @@ namespace MetroStudio
         private Entity _splitB1Root;
         private readonly Entity[] _splitPlatforms = new Entity[PlatformPlan.MaxUnderground];
         private readonly Entity[] _sharedExits = new Entity[ExitPlan.HardLimit];
-        private readonly List<Entity> _expectedExitRoads = new List<Entity>();
         private bool _shaftC2;
         private bool SharedStation => _splitB1 || _shaftC2;
         private int StreetIndex => _expectedPlatforms.Count;
@@ -149,7 +148,6 @@ namespace MetroStudio
             _splitB1Root = Entity.Null;
             Array.Clear(_splitPlatforms, 0, _splitPlatforms.Length);
             Array.Clear(_sharedExits, 0, _sharedExits.Length);
-            _expectedExitRoads.Clear();
             _shaftRoute = null;
             _splitB1 = !_vanillaProbe && IsSplitB1Layout();
             _shaftC2 = !_vanillaProbe && !_splitB1;
@@ -216,16 +214,15 @@ namespace MetroStudio
                 foreach (var exit in BuilderState.Exits.Exits)
                 {
                     // The primary entrance is the only serviced station.
-                    // Other entrances have their own native sidewalk snap,
-                    // without duplicating station services or utility demand.
+                    // Other entrances do not duplicate station services.
+                    // Do not move the selected position to satisfy a road snap.
                     var prefab = clones.StreetEntrancePrefab(exit.Number);
-                    if (!clones.IsReady(prefab)
-                        || !TrySampleTerrainY((float)exit.X, (float)exit.Z, out var y))
+                    var origin = new float3((float)exit.X, (float)exit.GroundY, (float)exit.Z);
+                    if (!clones.IsReady(prefab) || !math.all(math.isfinite(origin)))
                     {
-                        RefuseBuild("assetUnavailable", $"Exit {exit.Number}: prefab or terrain unavailable.");
+                        RefuseBuild("assetUnavailable", $"Exit {exit.Number}: prefab or surface hit unavailable.");
                         return;
                     }
-                    var origin = new float3((float)exit.X, y, (float)exit.Z);
                     for (int i = StreetIndex; i < _expectedObjects.Count; i++)
                     {
                         if (math.distancesq(origin.xz, _expectedObjects[i].Origin.xz) < 4f * 4f)
@@ -234,13 +231,8 @@ namespace MetroStudio
                             return;
                         }
                     }
-                    if (!TryResolveEntranceRoad(prefab, origin, (float)exit.AngleDeg,
-                            out var road, log: true))
-                    {
-                        RefuseBuild($"exitRoad:{exit.Number}", $"Exit {exit.Number}: frontage is not snapped to a ground road.");
-                        return;
-                    }
-                    _expectedExitRoads.Add(road);
+                    Mod.log.Info($"Metro Studio [exit placement] exit={exit.Number} "
+                        + $"surface={origin} angle={exit.AngleDeg:F1}.");
                     _expectedObjects.Add((prefab, origin, (float)exit.AngleDeg));
                 }
                 if (_shaftC2)
@@ -495,30 +487,6 @@ namespace MetroStudio
             return true;
         }
 
-        private bool TryResolveEntranceRoad(Entity prefab, float3 origin, float angle,
-            out Entity road, bool log = false)
-        {
-            road = Entity.Null;
-            if (!EntityManager.HasComponent<BuildingData>(prefab)) return false;
-            int lotDepth = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y;
-            if (lotDepth <= 0) return false;
-            var transform = new Game.Objects.Transform
-            {
-                m_Position = origin,
-                m_Rotation = quaternion.RotateY(math.radians(angle)),
-            };
-            var front = Game.Buildings.BuildingUtils.CalculateFrontPosition(transform, lotDepth);
-            var facing = math.rotate(transform.m_Rotation, new float3(0, 0, 1)).xz;
-            _snap ??= new RoadSnap(EntityManager, World);
-            bool inner = _snap.TryMatchEntranceFront(front, facing, true, out var curb, out road);
-            bool matched = inner || _snap.TryMatchEntranceFront(front, facing, false, out curb, out road);
-            if (log)
-                Mod.log.Info($"Metro Studio [road probe] entrance='{PrefabName(prefab)}' "
-                    + $"matched={matched} candidate={road.Index}:{road.Version} front={front} "
-                    + $"curb={curb} lotDepth={lotDepth} facing={facing}.");
-            return matched;
-        }
-
         private void EmitObject(Entity prefab, float3 position,
             float angleDeg, OwnerDefinition owner = default)
         {
@@ -658,7 +626,7 @@ namespace MetroStudio
                 {
                     int index = FindExpectedObject(e, new HashSet<int>());
                     if (SharedStation && index >= StreetIndex)
-                        RoadAccessAuditSystem.Log(EntityManager, e, _expectedExitRoads[index - StreetIndex], _groupId, "pre-apply");
+                        RoadAccessAuditSystem.Log(EntityManager, e, Entity.Null, _groupId, "pre-apply");
                     else if (_vanillaProbe && index == 0)
                         RoadAccessAuditSystem.Log(EntityManager, e, _probeRoad, _groupId, "pre-apply");
                     ObserveSharedPart(index, e);
@@ -723,7 +691,7 @@ namespace MetroStudio
                             objects++;
                             if (SharedStation && index >= StreetIndex)
                                 World.GetOrCreateSystemManaged<RoadAccessAuditSystem>()
-                                    .CheckAfterApply(e, _expectedExitRoads[index - StreetIndex], _groupId,
+                                    .CheckAfterApply(e, NativeExitRoad(e), _groupId,
                                         index - StreetIndex + 1);
                             else if (_vanillaProbe && index == 0)
                                 World.GetOrCreateSystemManaged<RoadAccessAuditSystem>()
@@ -770,7 +738,9 @@ namespace MetroStudio
             BuilderState.Building = false;
             // A partial Apply leaves live parts: do not auto-retry and duplicate them.
             BuilderState.BuildDone = members > 0;
-            BuilderState.BuildStatus = complete ? (_vanillaProbe ? "probeDone" : "done")
+            BuilderState.BuildStatus = complete
+                ? (_vanillaProbe ? "probeDone"
+                    : SharedStation && NativeExitRoad(_splitB1Root) == Entity.Null ? "doneNoRoad" : "done")
                 : members > 0 ? "partial" : "failed";
             if (complete && !_vanillaProbe)
             {

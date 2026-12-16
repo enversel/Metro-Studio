@@ -41,23 +41,49 @@ namespace MetroStudio
             bool ownerOk = true;
             for (int i = 0; i < StreetIndex; i++)
                 ownerOk &= HasNativeSplitOwner(_splitPlatforms[i], _splitB1Root);
-            bool roadOk = SharedExitRoadsMatch();
+            bool exitsOk = AuditSharedExitBuildings("preview");
             Mod.log.Info($"Metro Studio [{SharedLogLabel}] preview group={_groupId} "
-                + $"owner={ownerOk} road={roadOk}.");
-            return ownerOk && roadOk;
+                + $"owner={ownerOk} exits={exitsOk}.");
+            return ownerOk && exitsOk;
         }
 
-        private bool SharedExitRoadsMatch()
+        private Entity NativeExitRoad(Entity exit)
+        {
+            if (exit == Entity.Null || !EntityManager.Exists(exit)
+                || !EntityManager.HasComponent<Game.Buildings.Building>(exit))
+                return Entity.Null;
+            var road = EntityManager.GetComponentData<Game.Buildings.Building>(exit).m_RoadEdge;
+            return road != Entity.Null && EntityManager.Exists(road)
+                && EntityManager.HasComponent<Game.Net.Edge>(road)
+                && !EntityManager.HasComponent<Deleted>(road)
+                && !EntityManager.HasComponent<Temp>(road)
+                ? road : Entity.Null;
+        }
+
+        // A missing road is a service/access diagnostic, not a reason
+        // to move or discard a freely placed exit. Native engine errors
+        // and ownership checks still gate Apply.
+        private bool AuditSharedExitBuildings(string phase)
         {
             bool all = true;
-            for (int i = 0; i < _expectedExitRoads.Count; i++)
+            for (int i = 0; i < _expectedObjects.Count - StreetIndex; i++)
             {
                 var exit = _sharedExits[i];
-                bool match = exit != Entity.Null && EntityManager.Exists(exit)
+                bool present = exit != Entity.Null && EntityManager.Exists(exit)
                     && EntityManager.HasComponent<Game.Buildings.Building>(exit)
-                    && EntityManager.GetComponentData<Game.Buildings.Building>(exit).m_RoadEdge == _expectedExitRoads[i];
-                if (!match) Mod.log.Warn($"Metro Studio [road probe] exit={i + 1} connected=False.");
-                all &= match;
+                    && !EntityManager.HasComponent<Deleted>(exit)
+                    && (phase == "preview" || !EntityManager.HasComponent<Temp>(exit));
+                var road = present ? NativeExitRoad(exit) : Entity.Null;
+                if (present && EntityManager.HasComponent<Game.Objects.Transform>(exit))
+                {
+                    var expected = _expectedObjects[StreetIndex + i].Origin;
+                    var actual = EntityManager.GetComponentData<Game.Objects.Transform>(exit).m_Position;
+                    Mod.log.Info($"Metro Studio [exit placement] {phase} exit={i + 1} "
+                        + $"expected={expected} actual={actual} deltaY={actual.y - expected.y:F3}.");
+                }
+                Mod.log.Info($"Metro Studio [road probe] {phase} exit={i + 1} "
+                    + $"present={present} nativeRoad={road.Index}:{road.Version}.");
+                all &= present;
             }
             return all;
         }
@@ -120,14 +146,14 @@ namespace MetroStudio
             BuilderState.Building = false;
             BuilderState.BuildDone = false;
             BuilderState.BuildStatus = gameRejected ? "placementRejected" : "splitB1Preview";
-            Mod.log.Warn($"Metro Studio [{SharedLogLabel}] owner/road checks or game placement validation failed; discarded before Apply.");
+            Mod.log.Warn($"Metro Studio [{SharedLogLabel}] owner/exit checks or game placement validation failed; discarded before Apply.");
         }
 
         private string SharedLogLabel => _shaftC2 ? "shaft C2" : "split B1";
 
         private bool AuditSplitB1AfterApply()
         {
-            bool complete = SharedExitRoadsMatch();
+            bool complete = AuditSharedExitBuildings("post-apply");
             for (int floor = 0; floor < StreetIndex; floor++)
             {
                 var platform = _splitPlatforms[floor];

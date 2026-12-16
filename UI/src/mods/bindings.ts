@@ -17,7 +17,6 @@ export const nextDepth$ = bindValue<number>(MOD, "NextDepth", -20);
 export const angleDeg$ = bindValue<number>(MOD, "AngleDeg", 0);
 export const nextExitNumber$ = bindValue<number>(MOD, "NextExitNumber", 1);
 export const exitDistance$ = bindValue<number>(MOD, "ExitDistance", -1);
-export const exitSnapped$ = bindValue<boolean>(MOD, "ExitSnapped", false);
 export const maxExits$ = bindValue<number>(MOD, "MaxExits", 12);
 export const exitMaxDistance$ = bindValue<number>(MOD, "ExitMaxDistance", 200);
 

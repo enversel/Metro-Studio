@@ -33,10 +33,9 @@ namespace MetroStudio
         private ValueBinding<bool> _canAdvance;
         private ValueBinding<int> _undergroundCount;
         private ValueBinding<int> _nextDepth;
-        private ValueBinding<int> _angleDeg;
+        private ValueBinding<float> _angleDeg;
         private ValueBinding<int> _nextExitNumber;
         private ValueBinding<int> _exitDistance;
-        private ValueBinding<bool> _exitSnapped;
         private ValueBinding<int> _maxExits;
         private ValueBinding<int> _exitMaxDistance;
         private ValueBinding<bool> _validationOk;
@@ -58,10 +57,9 @@ namespace MetroStudio
             AddBinding(_canAdvance = new ValueBinding<bool>(Group, "CanAdvance", false));
             AddBinding(_undergroundCount = new ValueBinding<int>(Group, "UndergroundCount", 0));
             AddBinding(_nextDepth = new ValueBinding<int>(Group, "NextDepth", -20));
-            AddBinding(_angleDeg = new ValueBinding<int>(Group, "AngleDeg", 0));
+            AddBinding(_angleDeg = new ValueBinding<float>(Group, "AngleDeg", 0f));
             AddBinding(_nextExitNumber = new ValueBinding<int>(Group, "NextExitNumber", 1));
             AddBinding(_exitDistance = new ValueBinding<int>(Group, "ExitDistance", -1));
-            AddBinding(_exitSnapped = new ValueBinding<bool>(Group, "ExitSnapped", false));
             AddBinding(_maxExits = new ValueBinding<int>(Group, "MaxExits", 12));
             AddBinding(_exitMaxDistance = new ValueBinding<int>(Group, "ExitMaxDistance", 200));
             AddBinding(_validationOk = new ValueBinding<bool>(Group, "ValidationOk", false));
@@ -104,7 +102,7 @@ namespace MetroStudio
                 _undergroundCount.Update(plan.UndergroundCount);
             int nextDepth = (int)System.Math.Round(plan.NextUndergroundDepth);
             if (_nextDepth.value != nextDepth) _nextDepth.Update(nextDepth);
-            int angle = (int)System.Math.Round(BuilderState.AngleDeg);
+            float angle = (float)BuilderState.AngleDeg;
             if (_angleDeg.value != angle) _angleDeg.Update(angle);
             if (_exitCount.value != BuilderState.Exits.Count)
                 _exitCount.Update(BuilderState.Exits.Count);
@@ -115,8 +113,6 @@ namespace MetroStudio
                 : (int)System.Math.Round(BuilderState.GhostExitDistance);
             if (_exitDistance.value != exitDistance)
                 _exitDistance.Update(exitDistance);
-            if (_exitSnapped.value != BuilderState.GhostSnapped)
-                _exitSnapped.Update(BuilderState.GhostSnapped);
             if (_maxExits.value != BuilderState.Exits.MaxExits)
                 _maxExits.Update(BuilderState.Exits.MaxExits);
             int exitMax = (int)System.Math.Round(BuilderState.Exits.MaxDistance);

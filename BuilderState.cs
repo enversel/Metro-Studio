@@ -26,7 +26,7 @@ namespace MetroStudio
 
         // Cursor preview, written by the tool each frame it runs.
         // Cursor* is the raw terrain hit; Ghost* is where the next
-        // platform/exit would actually land after road-edge snapping.
+        // platform/exit would actually land.
         public static bool CursorValid;
         public static float CursorX;
         public static float CursorY;
@@ -35,7 +35,6 @@ namespace MetroStudio
         public static float GhostY;
         public static float GhostZ;
         public static double GhostAngleDeg;
-        public static bool GhostSnapped;
 
         /// <summary>Phase 2: ghost exit distance to nearest platform
         /// footprint edge, metres; -1 when no platform exists.</summary>

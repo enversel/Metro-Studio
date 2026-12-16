@@ -5,7 +5,6 @@ import {
   exitCount$,
   exitDistance$,
   exitMaxDistance$,
-  exitSnapped$,
   maxExits$,
   nextExitNumber$,
   nextDepth$,
@@ -92,7 +91,6 @@ export const MetroStudioPanel = () => {
   const nextDepth = useValue(nextDepth$);
   const nextExit = useValue(nextExitNumber$);
   const exitDistance = useValue(exitDistance$);
-  const exitSnapped = useValue(exitSnapped$);
   const maxExits = useValue(maxExits$);
   const exitMaxDistance = useValue(exitMaxDistance$);
   const validationOk = useValue(validationOk$);
@@ -211,6 +209,12 @@ export const MetroStudioPanel = () => {
         })}
       </div>
 
+      {phase === 1 && platforms === 0 && buildStatus === "doneNoRoad" && (
+        <div className={styles.hint}>
+          {t("overlay.doneNoRoad", "Station built. The game has not linked the main entrance to a road yet. Check services and passenger access.")}
+        </div>
+      )}
+
       {phase === 1 && (
         <div className={styles.hint}>
           {underground >= 4 || nextDepth < -50
@@ -225,8 +229,7 @@ export const MetroStudioPanel = () => {
             ? t("overlay.exitsFull", "Exits full ({0}). Right-click to undo.", maxExits)
             : exitDistance > exitMaxDistance
               ? t("overlay.exitTooFar", "Exit {0}: {1} m from nearest platform (max {2} m). Move closer.", nextExit, exitDistance, exitMaxDistance)
-              : !exitSnapped ? t("overlay.snapExit", "Move the cursor to a sidewalk on a ground road to place an exit.")
-              : t("overlay.nextExit", "Placing: exit {0} ({1} m to nearest platform{2}). Click to place, right-click to undo.", nextExit, Math.max(0, exitDistance), exitSnapped ? t("overlay.exitSnapped", ", sidewalk-snapped") : "")}
+              : t("overlay.nextExit", "Exit {0} ({1} m to nearest platform). Q/E rotate, click to place, right-click to undo.", nextExit, Math.max(0, exitDistance))}
         </div>
       )}
 
@@ -258,10 +261,8 @@ export const MetroStudioPanel = () => {
                       ? t("overlay.probePlan", "The B1 probe needs exactly one underground platform at −20 m.")
                       : buildStatus === "probeRoad"
                         ? t("overlay.probeRoad", "Place the B1 platform again with its entrance snapped to a ground road.")
-                        : buildStatus.startsWith("exitRoad:")
-                          ? t("overlay.exitRoad", "Exit {0} failed the road check. Go back to step 2, right-click to undo through that exit, and place it on a straight sidewalk.", Number(buildStatus.split(":")[1]))
-                          : buildStatus.startsWith("exitSpacing:")
-                            ? t("overlay.exitSpacing", "Exit {0} is too close to another exit. Go back to step 2 and right-click to undo through that exit.", Number(buildStatus.split(":")[1]))
+                        : buildStatus.startsWith("exitSpacing:")
+                          ? t("overlay.exitSpacing", "Exit {0} is too close to another exit. Go back to step 2 and right-click to undo through that exit.", Number(buildStatus.split(":")[1]))
                           : buildStatus === "placementRejected"
                             ? t("overlay.placementRejected", "The game’s placement checks blocked construction. No parts were built. See [placement check] in the mod log.")
                           : buildStatus === "splitB1Preview"

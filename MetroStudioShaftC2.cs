@@ -54,7 +54,7 @@ namespace MetroStudio
         private bool TryPrepareShaftC2(Entity path, StationPlan station,
             List<OwnedStationCourse> ramps, List<OwnedStationCourse> courses)
         {
-            if (!station.HasShaft || ramps.Count != _expectedExitRoads.Count || ramps.Count == 0) return false;
+            if (!station.HasShaft || ramps.Count != _expectedObjects.Count - StreetIndex || ramps.Count == 0) return false;
             var bottoms = new List<WalkPoint>();
             var floors = new List<List<WalkPoint>>();
             _shaftMouths.Clear();

@@ -22,17 +22,13 @@ namespace MetroStudio.Core
         public double GroundY { get; }
         public double AngleDeg { get; }
 
-        /// <summary>True when snapped parallel to a sidewalk/road edge.</summary>
-        public bool Snapped { get; }
-
         public ExitRecord(double x, double z, double groundY,
-            double angleDeg, bool snapped)
+            double angleDeg)
         {
             X = x;
             Z = z;
             GroundY = groundY;
             AngleDeg = PlatformPlan.NormalizeAngle(angleDeg);
-            Snapped = snapped;
         }
 
         public Vec2 Centre => new Vec2(X, Z);
@@ -68,10 +64,10 @@ namespace MetroStudio.Core
             => !IsFull && nearestPlatformDistance <= MaxDistance;
 
         public ExitRecord TryAdd(double x, double z, double groundY,
-            double angleDeg, bool snapped, double nearestPlatformDistance)
+            double angleDeg, double nearestPlatformDistance)
         {
             if (!CanAdd(nearestPlatformDistance)) return null;
-            var record = new ExitRecord(x, z, groundY, angleDeg, snapped);
+            var record = new ExitRecord(x, z, groundY, angleDeg);
             _exits.Add(record);
             Renumber();
             return record;

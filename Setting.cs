@@ -19,6 +19,8 @@ namespace MetroStudio
     [SettingsUIKeyboardAction(ActionRotateRight, ActionType.Button, usages: new[] { "MetroStudio" })]
     public class Setting : ModSetting
     {
+        internal const float DefaultRotationStep = 2.5f;
+
         public const string TabGeneral = "General";
         public const string GroupStation = "Station";
         public const string GroupCost = "Cost";
@@ -55,8 +57,18 @@ namespace MetroStudio
 
         /// <summary>Q/E rotation step while placing, degrees.</summary>
         [SettingsUISection(TabGeneral, GroupStation)]
-        [SettingsUISlider(min = 1, max = 45, step = 1, scalarMultiplier = 1)]
-        public int RotationStep { get; set; } = 5;
+        [SettingsUISlider(min = 0.5f, max = 45, step = 0.5f, scalarMultiplier = 1, unit = "floatSingleFraction")]
+        public float RotationStep { get; set; } = DefaultRotationStep;
+
+        [SettingsUIHidden]
+        public bool RotationDefaultMigrated { get; set; }
+
+        internal void MigrateRotationDefault()
+        {
+            if (RotationDefaultMigrated) return;
+            if (RotationStep == 5f) RotationStep = DefaultRotationStep;
+            RotationDefaultMigrated = true;
+        }
 
         /// <summary>Maximum number of numbered exits per station.</summary>
         [SettingsUISection(TabGeneral, GroupStation)]
@@ -94,7 +106,8 @@ namespace MetroStudio
             DepthStep = 10;
             VanillaB1Probe = false;
             VanillaB1CloneProbe = false;
-            RotationStep = 5;
+            RotationStep = DefaultRotationStep;
+            RotationDefaultMigrated = true;
             MaxExits = 12;
             ShaftClearance = 8;
             CostMultiplierPercent = 100;

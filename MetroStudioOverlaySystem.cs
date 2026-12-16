@@ -173,7 +173,7 @@ namespace MetroStudio
             var color = canPlace ? ExitGhost : GhostFull;
             DrawFootprint(buffer, w, ghostCentre,
                 (float)BuilderState.GhostAngleDeg, color,
-                dashed: !BuilderState.GhostSnapped,
+                dashed: !canPlace,
                 length: (float)Core.ExitRecord.Length,
                 width: (float)Core.ExitRecord.Width);
             DrawNumber(buffer, w, ghostCentre,
