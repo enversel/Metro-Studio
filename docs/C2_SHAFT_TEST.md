@@ -35,3 +35,17 @@ npm run build
 - `lane1/2=street/inside/owned-network/other`: 각 층의 접근 마커가 잡은 차선 종류 확인. `icon ... target=`은 경고가 붙은 실제 대상이다.
 
 샤프트는 엔진이 생성할 수 있는 짧은 **경사 보행 구간과 두 랜딩**으로 시험한다. 수직 엘리베이터 물리나 출입구 메시를 구현한 버전은 아니다. 서로 다른 그룹을 사용해 지상 마커와 각 층 사이의 자동 내부 직결을 막되, 게임의 주변 차선 자동 탐색 자체를 끄지는 않는다. 경고를 삭제하거나 확인 판정을 우회하지 않는다.
+
+### Curb placement and native validation probe
+
+Use a new test copy, not the save used to verify the original C2 build.
+On a straight ground road with a sidewalk, the C2 exit frontage targets the
+outside of the nearest car lane when a sidewalk is detected between it and
+the road's outer edge. Near junctions or without a measurable sidewalk it
+falls back to the original road boundary. C1 and the vanilla probe are unchanged.
+
+Try C2 with Anarchy construction disabled first. A refusal is safe: the
+native gate still runs, and no objects are committed. Copy the
+`[placement check]` and `[shaft C2] preview` lines from that attempt before
+retrying with Anarchy. If construction succeeds, check the actual entrance
+position, pedestrian path from sidewalk to both floors, and utilities.

@@ -92,10 +92,15 @@ namespace MetroStudio
                         bool allowApply = GetAllowApply();
                         Mod.log.Info($"Metro Studio: build group {_groupId}, "
                             + $"{tagged} temporaries tagged, allowApply={allowApply}.");
-                        if (SharedStation && (!ValidateSplitB1Preview() || !allowApply))
+                        if (SharedStation)
                         {
-                            AbortSplitB1Preview();
-                            break;
+                            bool ownedPreview = ValidateSplitB1Preview();
+                            if (!ownedPreview || !allowApply)
+                            {
+                                if (!allowApply) LogPlacementErrors();
+                                AbortSplitB1Preview(!allowApply);
+                                break;
+                            }
                         }
                         _buildStep = BuildStep.Applying;
                         _buildFrame = frame;
@@ -234,7 +239,7 @@ namespace MetroStudio
                 }
 
                 var origin = new float3((float)exit.X, y, (float)exit.Z);
-                if (!TryCheckProbeRoad(root, origin, (float)exit.AngleDeg))
+                if (!TryCheckProbeRoad(root, origin, (float)exit.AngleDeg, streetCurb: _shaftC2))
                 {
                     RefuseBuild("splitB1Road", "Station entrance frontage is not snapped to a ground road.");
                     return;
@@ -446,7 +451,7 @@ namespace MetroStudio
                 (float)(z - localX * sin + localZ * cos));
         }
 
-        private bool TryCheckProbeRoad(Entity prefab, float3 origin, float angle)
+        private bool TryCheckProbeRoad(Entity prefab, float3 origin, float angle, bool streetCurb = false)
         {
             int lotDepth = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y;
             if (lotDepth <= 0) return false;
@@ -457,8 +462,10 @@ namespace MetroStudio
             };
             var front = Game.Buildings.BuildingUtils.CalculateFrontPosition(transform, lotDepth);
             _snap ??= new RoadSnap(EntityManager, World);
-            if (!_snap.TrySnapBuilding(front, 0, 2f, out var curb, out var curbAngle, out var road))
-                return false;
+            bool snapped = streetCurb
+                ? _snap.TrySnapC2Entrance(front, 0, 2f, out var curb, out double curbAngle, out var road)
+                : _snap.TrySnapBuilding(front, 0, 2f, out curb, out curbAngle, out road);
+            if (!snapped) return false;
 
             // Require the frontage to face that curb, not an unrelated
             // road behind or across the entrance. Never move the confirmed plan.

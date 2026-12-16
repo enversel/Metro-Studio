@@ -71,8 +71,16 @@ namespace MetroStudio
             => TrySnap(cursor, lotDepth * 8f, maxCurbDistance, true,
                 out centre, out angleDeg, out road);
 
+        // C2 targets the carriageway-side edge of the sidewalk. Retain the
+        // outer-boundary snap when this road has no measurable sidewalk.
+        public bool TrySnapC2Entrance(float3 cursor, int lotDepth, float maxCurbDistance,
+            out float3 centre, out double angleDeg, out Entity road)
+            => TrySnap(cursor, lotDepth * 8f, maxCurbDistance, true,
+                out centre, out angleDeg, out road, streetCurb: true);
+
         private bool TrySnap(float3 cursor, float footprintWidth, float maxCurbDistance,
-            bool buildingFront, out float3 centre, out double angleDeg, out Entity road)
+            bool buildingFront, out float3 centre, out double angleDeg, out Entity road,
+            bool streetCurb = false)
         {
             centre = cursor;
             angleDeg = 0;
@@ -117,13 +125,13 @@ namespace MetroStudio
                     var g = _em.GetComponentData<EdgeGeometry>(e);
                     float previousDist = bestDist;
                     Consider(g.m_Start.m_Left, cursor, footprintWidth, buildingFront, centreLine,
-                        ref bestDist, ref found, ref bestCentre, ref bestAngle);
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null);
                     Consider(g.m_Start.m_Right, cursor, footprintWidth, buildingFront, centreLine,
-                        ref bestDist, ref found, ref bestCentre, ref bestAngle);
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null);
                     Consider(g.m_End.m_Left, cursor, footprintWidth, buildingFront, centreLine,
-                        ref bestDist, ref found, ref bestCentre, ref bestAngle);
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null);
                     Consider(g.m_End.m_Right, cursor, footprintWidth, buildingFront, centreLine,
-                        ref bestDist, ref found, ref bestCentre, ref bestAngle);
+                        ref bestDist, ref found, ref bestCentre, ref bestAngle, streetCurb ? e : Entity.Null);
                     if (bestDist < previousDist) road = e;
                 }
 
@@ -150,15 +158,15 @@ namespace MetroStudio
                        | CompositionFlags.General.Elevated)) != 0;
         }
 
-        private static void Consider(Bezier4x3 curve, float3 cursor,
+        private void Consider(Bezier4x3 curve, float3 cursor,
             float footprintWidth, bool buildingFront, Bezier4x3 centreLine, ref float bestDist, ref bool found,
-            ref float3 bestCentre, ref double bestAngle)
+            ref float3 bestCentre, ref double bestAngle, Entity curbRoad)
         {
             if (!math.all(math.isfinite(curve.a))
                 || !math.all(math.isfinite(curve.d))
                 || math.distancesq(curve.a.xz, curve.d.xz) < 0.01f) return;
             float dist = MathUtils.Distance(curve.xz, cursor.xz, out float t);
-            if (dist >= bestDist) return;
+            if (dist > bestDist + (curbRoad == Entity.Null ? 0f : 5f)) return;
 
             float3 curbPoint = MathUtils.Position(curve, t);
             float2 tangent = math.normalizesafe(MathUtils.Tangent(curve, t).xz);
@@ -180,6 +188,12 @@ namespace MetroStudio
                 tangent = -tangent;
 
             float offset = footprintWidth * 0.5f;
+            if (curbRoad != Entity.Null && TryFindStreetCurb(curbRoad, curbPoint, normal, out float inset))
+            {
+                curbPoint -= new float3(normal.x, 0f, normal.y) * inset;
+                dist = math.distance(cursor.xz, curbPoint.xz);
+            }
+            if (dist >= bestDist) return;
             if (buildingFront && footprintWidth > 0f) offset += 0.25f;
             float2 centreXZ = curbPoint.xz + normal * offset;
             bestDist = dist;
@@ -189,5 +203,42 @@ namespace MetroStudio
             bestAngle = Core.PlatformPlan.NormalizeAngle(
                 -Math.Atan2(tangent.y, tangent.x) * 180.0 / Math.PI);
         }
+
+        private bool TryFindStreetCurb(Entity road, float3 outerPoint, float2 outward, out float inset)
+        {
+            inset = 0f;
+            if (!_em.HasBuffer<Game.Net.SubLane>(road)) return false;
+            float nearestCarBoundary = float.PositiveInfinity;
+            float sidewalk = float.PositiveInfinity;
+            var lanes = _em.GetBuffer<Game.Net.SubLane>(road, true);
+            for (int i = 0; i < lanes.Length; i++)
+            {
+                var lane = lanes[i].m_SubLane;
+                bool car = _em.HasComponent<CarLane>(lane);
+                bool walk = _em.HasComponent<PedestrianLane>(lane);
+                if ((!car && !walk) || !_em.HasComponent<Curve>(lane)) continue;
+                var curve = _em.GetComponentData<Curve>(lane).m_Bezier;
+                MathUtils.Distance(curve.xz, outerPoint.xz, out float t);
+                // Near a junction, lane and pavement profiles can taper.
+                if (t <= 0.08f || t >= 0.92f) continue;
+                var delta = outerPoint.xz - MathUtils.Position(curve, t).xz;
+                float depth = math.dot(delta, outward);
+                if (depth < 0f || math.lengthsq(delta - depth * outward) > 1f) continue;
+                if (walk) sidewalk = math.min(sidewalk, depth);
+                if (!car || !_em.HasComponent<PrefabRef>(lane)) continue;
+                var prefab = _em.GetComponentData<PrefabRef>(lane).m_Prefab;
+                if (!_em.HasComponent<NetLaneData>(prefab)) continue;
+                float width = _em.GetComponentData<NetLaneData>(prefab).m_Width;
+                if (!math.isfinite(width) || width <= 0f) continue;
+                nearestCarBoundary = math.min(nearestCarBoundary, depth - width * 0.5f);
+            }
+            // Only inset on measured ordinary sidewalks, not medians,
+            // wide verges, highways or roads with no parallel footway.
+            if (nearestCarBoundary < 0.5f || nearestCarBoundary > 5f
+                || sidewalk >= nearestCarBoundary) return false;
+            inset = nearestCarBoundary;
+            return true;
+        }
+
     }
 }

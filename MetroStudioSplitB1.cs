@@ -2,6 +2,7 @@ using System;
 using Game.Common;
 using Game.Tools;
 using Unity.Entities;
+using Unity.Collections;
 
 namespace MetroStudio
 {
@@ -44,7 +45,55 @@ namespace MetroStudio
             return ownerOk && roadOk;
         }
 
-        private void AbortSplitB1Preview()
+        // Read native preview results only. Never enable Anarchy or clear Error.
+        private void LogPlacementErrors()
+        {
+            using var errors = m_ErrorQuery.ToEntityArray(Allocator.Temp);
+            const string label = "[placement check]";
+            Mod.log.Warn($"Metro Studio {label} group={_groupId} blockingEntities={errors.Length}.");
+            int shown = 0;
+            for (int i = 0; i < errors.Length && i < 20; i++)
+            {
+                var entity = errors[i];
+                Mod.log.Warn($"Metro Studio {label} blocked={Describe(entity)}.");
+                if (!EntityManager.HasBuffer<Game.Notifications.IconElement>(entity)) continue;
+                var icons = EntityManager.GetBuffer<Game.Notifications.IconElement>(entity, true);
+                for (int j = 0; j < icons.Length && shown < 40; j++)
+                {
+                    var icon = icons[j].m_Icon;
+                    if (!EntityManager.HasComponent<Game.Prefabs.PrefabRef>(icon)) continue;
+                    var prefab = EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(icon).m_Prefab;
+                    if (!EntityManager.HasComponent<Game.Prefabs.ToolErrorData>(prefab)) continue;
+                    var error = EntityManager.GetComponentData<Game.Prefabs.ToolErrorData>(prefab).m_Error;
+                    var target = EntityManager.HasComponent<Target>(icon)
+                        ? EntityManager.GetComponentData<Target>(icon).m_Target : Entity.Null;
+                    var location = EntityManager.HasComponent<Game.Notifications.Icon>(icon)
+                        ? EntityManager.GetComponentData<Game.Notifications.Icon>(icon).m_Location
+                        : default;
+                    Mod.log.Warn($"Metro Studio {label} error={error} subject={Describe(entity)} "
+                        + $"target={Describe(target)} at={location}.");
+                    shown++;
+                }
+            }
+            if (shown == 0)
+                Mod.log.Warn($"Metro Studio {label} no native error icon was readable.");
+
+            string Describe(Entity entity)
+            {
+                if (entity == Entity.Null || !EntityManager.Exists(entity)) return "none";
+                var prefab = EntityManager.HasComponent<Game.Prefabs.PrefabRef>(entity)
+                    ? EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(entity).m_Prefab
+                    : Entity.Null;
+                string kind = EntityManager.HasComponent<Game.Net.Edge>(entity) ? "edge"
+                    : EntityManager.HasComponent<Game.Net.Node>(entity) ? "node"
+                    : EntityManager.HasComponent<Game.Buildings.Building>(entity) ? "building" : "other";
+                var owner = EntityManager.HasComponent<Owner>(entity)
+                    ? EntityManager.GetComponentData<Owner>(entity).m_Owner : Entity.Null;
+                return $"{entity.Index}:{entity.Version}/{kind}/'{PrefabName(prefab)}'/owner={owner.Index}";
+            }
+        }
+
+        private void AbortSplitB1Preview(bool gameRejected)
         {
             foreach (var def in _definitions)
                 if (EntityManager.Exists(def)) EntityManager.DestroyEntity(def);
@@ -53,7 +102,7 @@ namespace MetroStudio
             applyMode = ApplyMode.Clear;
             BuilderState.Building = false;
             BuilderState.BuildDone = false;
-            BuilderState.BuildStatus = "splitB1Preview";
+            BuilderState.BuildStatus = gameRejected ? "placementRejected" : "splitB1Preview";
             Mod.log.Warn($"Metro Studio [{SharedLogLabel}] owner/road checks or game placement validation failed; discarded before Apply.");
         }
 

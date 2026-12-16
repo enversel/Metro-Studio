@@ -364,9 +364,12 @@ namespace MetroStudio
                 {
                     _snap ??= new RoadSnap(EntityManager, World);
                     int lotDepth = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y;
-                    if (_snap.TrySnapBuilding(cursor, lotDepth, ExitSnapDistance,
+                    bool snapped = IsShaftC2PlatformPlan()
+                        ? _snap.TrySnapC2Entrance(cursor, lotDepth, ExitSnapDistance,
                             out var centre, out double angle, out _)
-                        && TrySampleTerrainY(centre.x, centre.z, out var groundY))
+                        : _snap.TrySnapBuilding(cursor, lotDepth, ExitSnapDistance,
+                            out centre, out angle, out _);
+                    if (snapped && TrySampleTerrainY(centre.x, centre.z, out var groundY))
                     {
                         BuilderState.GhostX = centre.x;
                         BuilderState.GhostY = groundY;
