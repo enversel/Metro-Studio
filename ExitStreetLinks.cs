@@ -4,33 +4,30 @@ using Game.Common;
 using Game.Net;
 using Game.Prefabs;
 using Game.Routes;
-using Game.Simulation;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using PedLane = Game.Net.PedestrianLane;
-using SubLane = Game.Net.SubLane;
 using Curve = Game.Net.Curve;
-using Area = Game.Areas.Area;
-using AreaNode = Game.Areas.Node;
-using AreaFlags = Game.Areas.AreaFlags;
 
 namespace MetroStudio
 {
-    // Track the independent native landing and both portals as one unit.
+    // Track a station-owned access marker, or a legacy experimental landing.
     public struct MetroExitStreetLink : IComponentData, IQueryTypeParameter, ISerializable
     {
         public Entity Root, Exit, Ramp, Street;
         public Entity Landing, StreetPortal;
+        public bool StationOwned;
         public int Group, Number;
         public float3 Mouth, Sidewalk;
         public void Serialize<T>(T writer) where T : IWriter
         {
-            writer.Write(2);
+            writer.Write(3);
             writer.Write(Root); writer.Write(Exit); writer.Write(Ramp); writer.Write(Street);
             writer.Write(Group); writer.Write(Number);
             writer.Write(Mouth); writer.Write(Sidewalk);
             writer.Write(Landing); writer.Write(StreetPortal);
+            writer.Write(StationOwned ? 1 : 0);
         }
         public void Deserialize<T>(T reader) where T : IReader
         {
@@ -41,15 +38,15 @@ namespace MetroStudio
             Landing = Entity.Null;
             StreetPortal = Entity.Null;
             if (version >= 2) { reader.Read(out Landing); reader.Read(out StreetPortal); }
+            StationOwned = false;
+            if (version >= 3) { reader.Read(out int stationOwned); StationOwned = stationOwned != 0; }
         }
     }
 
     internal sealed partial class RoadAccessAuditSystem
     {
-        private Entity _accessPrefab, _landingPrefab;
         private RoadSnap _streetSearch;
         private EntityQuery _accessLinks;
-        private EntityQuery _accessPrefabQuery, _landingPrefabQuery;
         private bool _streetQueriesReady;
         private int _nextStreetCheck;
         private readonly System.Collections.Generic.Dictionary<Entity, int> _pendingStreet
@@ -65,134 +62,84 @@ namespace MetroStudio
                 return;
             }
 
-            if (!Live(_accessPrefab))
+            if (!EntityManager.HasBuffer<Game.Objects.SubObject>(p.Exit)
+                || !EntityManager.HasBuffer<Game.Objects.SubObject>(p.Root))
             {
-                var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
-                using var entities = _accessPrefabQuery.ToEntityArray(Allocator.Temp);
-                foreach (var e in entities)
-                {
-                    if (!prefabs.TryGetPrefab<PrefabBase>(e, out var prefab) || prefab == null
-                        || prefab.name != "Pedestrian Access Location") continue;
-                    var types = EntityManager.GetComponentData<RouteConnectionData>(e);
-                    if (types.m_AccessConnectionType != RouteConnectionType.Pedestrian
-                        || types.m_RouteConnectionType != RouteConnectionType.Pedestrian) continue;
-                    _accessPrefab = e;
-                    break;
-                }
-            }
-            if (!Live(_accessPrefab))
-            {
-                Mod.log.Info($"{tag} native pedestrian access prefab unavailable.");
+                Mod.log.Info($"{tag} station access unavailable: missing building subobjects.");
                 return;
             }
 
-            if (!Live(_landingPrefab))
+            // Use the existing authored marker, not a newly spawned freestanding
+            // connector. Leave the object, its rotation and both curves in place.
+            var subObjects = EntityManager.GetBuffer<Game.Objects.SubObject>(p.Exit, true);
+            var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
+            Entity nearest = Entity.Null;
+            float best = 2f * 2f;
+            float3 markerPosition = default;
+            for (int i = 0; i < subObjects.Length; i++)
             {
-                var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
-                using var candidates = _landingPrefabQuery.ToEntityArray(Allocator.Temp);
-                foreach (var e in candidates)
-                {
-                    if (!prefabs.TryGetPrefab<PrefabBase>(e, out var prefab) || prefab == null
-                        || prefab.name != "Walking Area") continue;
-                    _landingPrefab = e;
-                    break;
-                }
-            }
-            if (!Live(_landingPrefab))
-            {
-                Mod.log.Info($"{tag} Walking Area prefab unavailable.");
-                return;
-            }
-
-            var flat = sidewalk - mouth;
-            flat.y = 0;
-            float span = math.length(flat);
-            if (span < 0.10f)
-            {
-                Mod.log.Info($"{tag} landing skipped: endpoints are nearly coincident ({span:F2}m).");
-                return;
-            }
-            var forward = flat / span;
-            var across = new float3(forward.z, 0, -forward.x) * 0.6f;
-            var rampPoint = mouth + new float3(0, 0.04f, 0);
-            var streetPoint = sidewalk + new float3(0, 0.04f, 0);
-            var from = rampPoint - forward * 0.25f;
-            var to = streetPoint + forward * 0.12f;
-            var terrain = World.GetOrCreateSystemManaged<TerrainSystem>().GetHeightData(true);
-            var rampElevation = rampPoint.y - TerrainUtils.SampleHeight(ref terrain, rampPoint);
-            var streetElevation = streetPoint.y - TerrainUtils.SampleHeight(ref terrain, streetPoint);
-            if (!NearSurface(rampElevation) || !NearSurface(streetElevation)
-                || !NearSurface(from.y - TerrainUtils.SampleHeight(ref terrain, from + across))
-                || !NearSurface(from.y - TerrainUtils.SampleHeight(ref terrain, from - across))
-                || !NearSurface(to.y - TerrainUtils.SampleHeight(ref terrain, to + across))
-                || !NearSurface(to.y - TerrainUtils.SampleHeight(ref terrain, to - across)))
-            {
-                Mod.log.Info($"{tag} landing skipped: footprint is not close to the terrain.");
-                return;
+                var e = subObjects[i].m_SubObject;
+                if (!HasPortalLanes(e) || OwnerOf(e) != p.Exit
+                    || EntityManager.HasComponent<MetroExitStreetLink>(e)
+                    || !EntityManager.HasComponent<Game.Objects.Transform>(e)
+                    || !EntityManager.HasComponent<PrefabRef>(e)) continue;
+                var prefabRef = EntityManager.GetComponentData<PrefabRef>(e).m_Prefab;
+                if (!prefabs.TryGetPrefab<PrefabBase>(prefabRef, out var prefab) || prefab == null
+                    || prefab.name != "Pedestrian Access Location") continue;
+                var point = EntityManager.GetComponentData<Game.Objects.Transform>(e).m_Position;
+                float d = math.distancesq(point, mouth);
+                if (!math.isfinite(d) || d >= best) continue;
+                best = d;
+                nearest = e;
+                markerPosition = point;
             }
 
-            using var areas = new NativeArray<Entity>(1, Allocator.Temp);
-            using var markers = new NativeArray<Entity>(2, Allocator.Temp);
-            EntityManager.CreateEntity(EntityManager.GetComponentData<AreaData>(_landingPrefab).m_Archetype, areas);
-            var landing = areas[0];
-            EntityManager.CreateEntity(EntityManager.GetComponentData<ObjectData>(_accessPrefab).m_Archetype, markers);
-            var rampPortal = markers[0];
-            var streetPortal = markers[1];
-            if (!EntityManager.HasBuffer<AreaNode>(landing) || !HasPortalLanes(rampPortal) || !HasPortalLanes(streetPortal))
+            if (!Live(nearest) || !MoveAccessMarker(nearest, p.Exit, p.Root))
             {
-                EntityManager.DestroyEntity(rampPortal);
-                EntityManager.DestroyEntity(streetPortal);
-                EntityManager.DestroyEntity(landing);
-                Mod.log.Info($"{tag} landing/portal archetype is missing native components.");
+                Mod.log.Info($"{tag} station access unavailable: no authored marker within 2m of the ramp mouth.");
                 return;
             }
-
-            Set(landing, new PrefabRef(_landingPrefab));
-            Set(landing, new Area(AreaFlags.Complete));
-            var outline = EntityManager.GetBuffer<AreaNode>(landing);
-            outline.Clear();
-            outline.Add(new AreaNode(from - across, 0));
-            outline.Add(new AreaNode(to - across, 0));
-            outline.Add(new AreaNode(to + across, 0));
-            outline.Add(new AreaNode(from + across, 0));
-
-            InitializePortal(rampPortal, rampPoint, rampElevation, forward);
-            InitializePortal(streetPortal, streetPoint, streetElevation, -forward);
-            Set(rampPortal, new MetroExitStreetLink
+            EntityManager.AddComponentData(nearest, new MetroExitStreetLink
             {
                 Root = p.Root, Exit = p.Exit, Ramp = ramp, Street = street, Group = p.Group, Number = p.Number,
-                Mouth = mouth, Sidewalk = sidewalk, Landing = landing, StreetPortal = streetPortal
+                Mouth = mouth, Sidewalk = sidewalk, StationOwned = true
             });
-            Touch(landing);
-            Touch(rampPortal);
-            Touch(streetPortal);
-            _pendingStreet[rampPortal] = UnityEngine.Time.frameCount;
-            Mod.log.Info($"{tag} landing submitted area={landing.Index} ramp={ramp.Index} street={street.Index} span={span:F2}m.");
+            Touch(nearest);
+            _pendingStreet[nearest] = UnityEngine.Time.frameCount;
+            Mod.log.Info($"{tag} station access submitted marker={nearest.Index} at={markerPosition} "
+                + $"previousOwner={p.Exit.Index} owner={p.Root.Index} ramp={ramp.Index} street={street.Index}.");
         }
 
-        private static bool NearSurface(float delta) => math.isfinite(delta) && math.abs(delta) <= 1.5f;
+        private bool MoveAccessMarker(Entity marker, Entity from, Entity to)
+        {
+            if (!Live(from) || !Live(to) || OwnerOf(marker) != from
+                || !EntityManager.HasBuffer<Game.Objects.SubObject>(from)
+                || !EntityManager.HasBuffer<Game.Objects.SubObject>(to)) return false;
+            var old = EntityManager.GetBuffer<Game.Objects.SubObject>(from);
+            var next = EntityManager.GetBuffer<Game.Objects.SubObject>(to);
+            int i = AccessIndex(old, marker);
+            if (i < 0 || AccessIndex(next, marker) >= 0) return false;
+
+            var child = old[i];
+            next.Add(child);
+            old.RemoveAt(i);
+            EntityManager.SetComponentData(marker, new Owner(to));
+            return true;
+        }
+
+        private static int AccessIndex(DynamicBuffer<Game.Objects.SubObject> children, Entity marker)
+        {
+            for (int i = 0; i < children.Length; i++)
+                if (children[i].m_SubObject == marker) return i;
+            return -1;
+        }
 
         private bool HasPortalLanes(Entity e) =>
             Live(e) && EntityManager.HasComponent<AccessLane>(e) && EntityManager.HasComponent<RouteLane>(e);
 
-        private void InitializePortal(Entity entity, float3 position, float elevation, float3 direction)
-        {
-            Set(entity, new PrefabRef(_accessPrefab));
-            Set(entity, new Game.Objects.Transform(position, quaternion.LookRotationSafe(direction, new float3(0, 1, 0))));
-            Set(entity, new Game.Objects.Elevation(elevation, 0));
-            if (EntityManager.HasComponent<PseudoRandomSeed>(entity))
-                EntityManager.SetComponentData(entity, new PseudoRandomSeed((ushort)1));
-        }
-
         private void Touch(Entity e)
         {
             if (!EntityManager.HasComponent<Updated>(e)) EntityManager.AddComponent<Updated>(e);
-        }
-
-        private void Set<T>(Entity e, T data) where T : unmanaged, IComponentData
-        {
-            if (EntityManager.HasComponent<T>(e)) EntityManager.SetComponentData(e, data);
-            else EntityManager.AddComponentData(e, data);
         }
 
         private bool At(Entity lane, float t, float3 target)
@@ -228,9 +175,6 @@ namespace MetroStudio
             {
                 _accessLinks = GetEntityQuery(ComponentType.ReadOnly<MetroExitStreetLink>(),
                     ComponentType.Exclude<Deleted>());
-                _accessPrefabQuery = GetEntityQuery(ComponentType.ReadOnly<ObjectData>(),
-                    ComponentType.ReadOnly<RouteConnectionData>());
-                _landingPrefabQuery = GetEntityQuery(ComponentType.ReadOnly<AreaData>());
                 _streetQueriesReady = true;
             }
             using var entities = _accessLinks.ToEntityArray(Allocator.Temp);
@@ -238,6 +182,11 @@ namespace MetroStudio
             {
                 var link = EntityManager.GetComponentData<MetroExitStreetLink>(marker);
                 string tag = $"Metro Studio [exit street] group={link.Group} exit={link.Number}";
+                if (link.StationOwned)
+                {
+                    AuditOwnedAccess(marker, link, frame, tag);
+                    continue;
+                }
                 if (!IsMember(link.Root, link.Group) || !IsMember(link.Exit, link.Group)
                     || !Live(link.Ramp) || !Live(link.Street) || !Live(link.Landing) || !Live(link.StreetPortal))
                 {
@@ -263,6 +212,72 @@ namespace MetroStudio
                     RemoveLanding(marker, link);
                 }
             }
+        }
+
+        private void AuditOwnedAccess(Entity marker, MetroExitStreetLink link, int frame, string tag)
+        {
+            if (!IsMember(link.Root, link.Group) || !IsMember(link.Exit, link.Group))
+            {
+                _pendingStreet.Remove(marker);
+                if (OwnerOf(marker) == link.Root)
+                {
+                    if (Live(link.Root) && EntityManager.HasBuffer<Game.Objects.SubObject>(link.Root))
+                    {
+                        var children = EntityManager.GetBuffer<Game.Objects.SubObject>(link.Root);
+                        int index = AccessIndex(children, marker);
+                        if (index >= 0) children.RemoveAt(index);
+                    }
+                    EntityManager.AddComponent<Deleted>(marker);
+                }
+                else EntityManager.RemoveComponent<MetroExitStreetLink>(marker);
+                return;
+            }
+            if (!Live(link.Ramp) || !Live(link.Street) || OwnerOf(marker) != link.Root)
+            {
+                RestoreAccessMarker(marker, link, tag);
+                return;
+            }
+            if (HasPortalLanes(marker))
+            {
+                var access = EntityManager.GetComponentData<AccessLane>(marker);
+                var route = EntityManager.GetComponentData<RouteLane>(marker);
+                var a = access.m_Lane;
+                var b = route.m_EndLane;
+                if ((MatchesEndpoint(a, access.m_CurvePos, link.Ramp, link.Mouth)
+                        && MatchesEndpoint(b, route.m_EndCurvePos, link.Street, link.Sidewalk))
+                    || (MatchesEndpoint(b, route.m_EndCurvePos, link.Ramp, link.Mouth)
+                        && MatchesEndpoint(a, access.m_CurvePos, link.Street, link.Sidewalk)))
+                {
+                    if (_pendingStreet.Remove(marker))
+                        Mod.log.Info($"{tag} station access linked: {PortalReport(marker)}.");
+                    return;
+                }
+            }
+            if (!_pendingStreet.TryGetValue(marker, out var since))
+                _pendingStreet.Add(marker, frame);
+            else if (frame - since >= 600)
+            {
+                Mod.log.Info($"{tag} station access unresolved: {PortalReport(marker)}.");
+                RestoreAccessMarker(marker, link, tag);
+            }
+        }
+
+        private bool MatchesEndpoint(Entity lane, float t, Entity owner, float3 at)
+            => At(lane, t, at) && OwnerOf(lane) == owner && EntityManager.HasComponent<PedLane>(lane);
+
+        private void RestoreAccessMarker(Entity marker, MetroExitStreetLink link, string tag)
+        {
+            _pendingStreet.Remove(marker);
+            var owner = OwnerOf(marker);
+            // If something else took ownership, leave that object alone.
+            if (owner == link.Root && !MoveAccessMarker(marker, link.Root, link.Exit))
+            {
+                Mod.log.Warn($"{tag} could not roll back native access marker ownership.");
+                return;
+            }
+            EntityManager.RemoveComponent<MetroExitStreetLink>(marker);
+            if (owner == link.Root) Touch(marker);
+            Mod.log.Info($"{tag} station access experiment ended; owner={OwnerOf(marker).Index}.");
         }
 
         private string PortalReport(Entity portal)
