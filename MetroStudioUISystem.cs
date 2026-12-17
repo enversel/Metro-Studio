@@ -42,6 +42,7 @@ namespace MetroStudio
         private ValueBinding<string> _validationCode;
         private ValueBinding<int> _validationNumber;
         private ValueBinding<string> _buildStatus;
+        private ValueBinding<string> _intakeStatus;
         private ValueBinding<string> _walkDiag;
         private ValueBinding<string> _builtWalkDiag;
 
@@ -65,6 +66,7 @@ namespace MetroStudio
             AddBinding(_validationOk = new ValueBinding<bool>(Group, "ValidationOk", false));
             AddBinding(_validationCode = new ValueBinding<string>(Group, "ValidationCode", "minimum"));
             AddBinding(_validationNumber = new ValueBinding<int>(Group, "ValidationNumber", 0));
+            AddBinding(_intakeStatus = new ValueBinding<string>(Group, "IntakeStatus", ""));
             AddBinding(_buildStatus = new ValueBinding<string>(Group, "BuildStatus", ""));
             AddBinding(_walkDiag = new ValueBinding<string>(Group, "WalkDiag", ""));
             AddBinding(_builtWalkDiag = new ValueBinding<string>(Group, "BuiltWalkDiag", ""));
@@ -118,6 +120,8 @@ namespace MetroStudio
             int exitMax = (int)System.Math.Round(BuilderState.Exits.MaxDistance);
             if (_exitMaxDistance.value != exitMax)
                 _exitMaxDistance.Update(exitMax);
+            var intake = World.GetExistingSystemManaged<MetroStudioToolSystem>()?.IntakeState ?? "";
+            if (_intakeStatus.value != intake) _intakeStatus.Update(intake);
             RefreshCanAdvance();
         }
 
@@ -140,6 +144,7 @@ namespace MetroStudio
 
         private void SetPanelOpen(bool open)
         {
+            if (BuilderState.Building && !open) return;
             if (_panelOpen.value == open && BuilderState.PanelOpen == open) return;
             _panelOpen.Update(open);
             BuilderState.PanelOpen = open;
@@ -176,6 +181,7 @@ namespace MetroStudio
         private void ResetPlan()
         {
             if (BuilderState.Building) return;
+            World.GetExistingSystemManaged<MetroStudioToolSystem>()?.ClearIntakeSelection();
             BuilderState.Plan.Clear();
             BuilderState.Exits.Clear();
             BuilderState.ClearBuilt();
@@ -193,8 +199,9 @@ namespace MetroStudio
 
         private void PreviousPhase()
         {
-            if (_phase.value > PhasePlatform)
+            if (!BuilderState.Building && _phase.value > PhasePlatform)
             {
+                World.GetExistingSystemManaged<MetroStudioToolSystem>()?.ClearIntakeSelection();
                 _phase.Update(_phase.value - 1);
                 BuilderState.Phase = _phase.value;
                 RefreshCanAdvance();
@@ -208,6 +215,8 @@ namespace MetroStudio
             if (_phase.value != PhaseConfirm || BuilderState.BuildRequested || BuilderState.Building
                 || BuilderState.BuildDone) return;
             if (!BuilderState.Station.IsValid) return;
+            var tool = World.GetExistingSystemManaged<MetroStudioToolSystem>();
+            if (tool?.PickingIntake == true && tool.IntakeState != "picked") return;
             BuilderState.BuildRequested = true;
             SyncToolActivation();
         }

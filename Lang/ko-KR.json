@@ -77,5 +77,14 @@
   "overlay.probePlan": "B1 비교 테스트에는 깊이 -20m의 지하 플랫폼이 정확히 하나 필요해요.",
   "settings.VanillaB1CloneProbe.label": "바닐라 B1 비교에 복제본 사용",
   "settings.VanillaB1CloneProbe.desc": "바닐라 B1 비교 테스트가 켜진 경우에만, 원본 대신 구성은 그대로인 이름만 다른 역 프리팹을 배치합니다.",
+  "settings.DirectUtilityIntake.label": "지하 직결 인입 (실험)",
+  "settings.DirectUtilityIntake.desc": "새로 짓는 독립 샤프트 역만 대상입니다. 4단계에서 도로 접점을 선택하여 게임의 지하 저압선과 상하수도관을 시험합니다. 복사 세이브 전용입니다.",
+  "intake.pick": "전기·상하수도가 들어오는 도로의 교차점이나 끝을 클릭해 인입점을 지정하세요.",
+  "intake.invalid": "샤프트 코어에서 24~180m 떨어진 지상 도로 접점을 고르세요.",
+  "intake.picked": "인입점을 선택했어요. 우클릭하면 지울 수 있어요.",
+  "intake.missing": "인입점·경로 또는 기본 설비 에셋을 사용할 수 없어요. [direct intake] 로그를 확인하세요.",
+  "intake.unverified": "인입선을 배치했어요. 샤프트 코어의 전기·급수·하수 처리량을 확인하세요.",
+  "intake.stopped": "역은 유지했지만 인입 검사를 마치기 전에 도구가 닫혔어요.",
+  "intake.rejected": "역은 유지했지만 인입 연결을 확인하지 못했어요. [direct intake] 로그를 확인하세요.",
   "overlay.doneNoRoad": "역을 지었지만 게임이 주 출입구를 아직 도로에 연결하지 않았어요. 전기·상하수도와 보행자 이용을 확인해 주세요."
 }

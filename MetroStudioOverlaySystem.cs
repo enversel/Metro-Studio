@@ -132,6 +132,14 @@ namespace MetroStudio
                 {
                     DrawPlan(buffer, w);
                     DrawStreetCourses(buffer, w);
+                    var tool = World.GetExistingSystemManaged<MetroStudioToolSystem>();
+                    if (tool != null && tool.TryGetIntakePreview(out var intake, out var intakeCore))
+                    {
+                        intake.y += 0.6f;
+                        intakeCore.y += 0.6f;
+                        buffer.DrawCircle(ExitColor, intake, w * 7f);
+                        buffer.DrawLine(ExitColor, new Line3.Segment(intake, intakeCore), w * 1.2f);
+                    }
                 }
                 else if (BuilderState.Plan.TotalCount == 0)
                     DrawBuiltDiagnostics(buffer, w);

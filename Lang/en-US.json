@@ -77,5 +77,14 @@
   "overlay.probePlan": "The B1 comparison test needs exactly one underground platform at -20 m.",
   "settings.VanillaB1CloneProbe.label": "Use clone for the vanilla B1 comparison",
   "settings.VanillaB1CloneProbe.desc": "When the B1 comparison test is enabled, place a renamed but otherwise unchanged copy of the vanilla station.",
+  "settings.DirectUtilityIntake.label": "Direct underground utility intake (experimental)",
+  "settings.DirectUtilityIntake.desc": "New independent shaft stations only. Select a road tap at step 4 to test native low-voltage cable and water/sewage pipes. Use a copied save.",
+  "intake.pick": "Click near a supplied road junction or end to choose the intake.",
+  "intake.invalid": "Pick a ground road junction with both utilities, 24–180 m from the core.",
+  "intake.picked": "Intake selected. Right-click to clear it.",
+  "intake.missing": "The selected intake, route or utility asset is unavailable. Check [direct intake].",
+  "intake.unverified": "Utility lines placed. Check actual electricity, water and sewage at the shaft core.",
+  "intake.stopped": "Station kept; the intake test was interrupted.",
+  "intake.rejected": "Station kept; the intake did not connect. See [direct intake] in the log.",
   "overlay.doneNoRoad": "Station built. The game has not linked the main entrance to a road yet. Check services and passenger access."
 }

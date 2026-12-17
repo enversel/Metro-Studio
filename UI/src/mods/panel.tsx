@@ -20,6 +20,7 @@ import {
   validationCode$,
   validationNumber$,
   buildStatus$,
+  intakeStatus$,
   confirmBuild,
   walkDiag$,
   builtWalkDiag$,
@@ -97,7 +98,9 @@ export const MetroStudioPanel = () => {
   const validationCode = useValue(validationCode$);
   const validationNumber = useValue(validationNumber$);
   const buildStatus = useValue(buildStatus$);
-  const canConfirmBuild = !["building", "done", "probeDone", "partial"].includes(buildStatus);
+  const intake = useValue(intakeStatus$);
+  const canConfirmBuild = (!intake || intake === "picked")
+    && !["building", "done", "probeDone", "partial"].includes(buildStatus);
   const walkDiag = useValue(walkDiag$);
   const builtWalkDiag = useValue(builtWalkDiag$);
 
@@ -215,6 +218,16 @@ export const MetroStudioPanel = () => {
         </div>
       )}
 
+      {phase === 1 && platforms === 0 && (["directUnverified", "directRejected", "directStopped"].includes(buildStatus)) && (
+        <div className={styles.hint}>
+          {buildStatus === "directUnverified"
+            ? t("intake.unverified", "Utility lines placed. Check actual electricity, water and sewage at the shaft core.")
+            : buildStatus === "directStopped"
+              ? t("intake.stopped", "Station kept; the intake test was interrupted.")
+              : t("intake.rejected", "Station kept; the intake did not connect. See [direct intake] in the log.")}
+        </div>
+      )}
+
       {phase === 1 && (
         <div className={styles.hint}>
           {underground >= 4 || nextDepth < -50
@@ -245,10 +258,22 @@ export const MetroStudioPanel = () => {
         </div>
       )}
 
+      {phase === 4 && intake && buildStatus !== "building" && (
+        <div className={styles.hint}>
+          {intake === "picked"
+            ? t("intake.picked", "Intake selected. Right-click to clear it.")
+            : intake === "invalid"
+              ? t("intake.invalid", "Pick a ground road junction with both utilities, 24–180 m from the core.")
+              : t("intake.pick", "Click near a supplied road junction or end to choose the intake.")}
+        </div>
+      )}
+
       {phase === 4 && (
         <div className={styles.hint}>
           {buildStatus === "building"
             ? t("overlay.building", "Building...")
+            : buildStatus === "directMissing"
+              ? t("intake.missing", "The selected intake, route or utility asset is unavailable. Check [direct intake].")
             : buildStatus === "probeDone"
               ? t("overlay.probeDone", "Vanilla B1 placed. Check road services and actual boarding.")
               : buildStatus === "done"

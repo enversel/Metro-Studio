@@ -74,7 +74,17 @@ class Fixture {
         Check(!SurfaceLinkPolicy.SameRoadSide(3, 1));
         Check(!SurfaceLinkPolicy.SameRoadSide(0, 4));
         new Fixture().TestLinks();
-        Console.WriteLine("Free placement, ramp elevations and side-link fixtures passed.");
+        Check(!DirectUtilityGeometry.FitsReach(23.99f));
+        Check(DirectUtilityGeometry.FitsReach(24f));
+        Check(DirectUtilityGeometry.FitsReach(180f));
+        Check(!DirectUtilityGeometry.FitsReach(180.01f));
+        Check(!DirectUtilityGeometry.FitsReach(float.NaN));
+        Check(DirectUtilityGeometry.FitsCover(0.1f, 0.05f));
+        Check(!DirectUtilityGeometry.FitsCover(0.1f, -2f));
+        Check(!DirectUtilityGeometry.FitsCover(0.5f, 1.9f));
+        Check(DirectUtilityGeometry.FitsCover(0.5f, 2.1f));
+        Check(DirectUtilityGeometry.PipeDepth < DirectUtilityGeometry.PowerDepth);
+        Console.WriteLine("Free placement, ramp elevations, side links and direct intake geometry fixtures passed.");
     }
 
     void TestLinks() {

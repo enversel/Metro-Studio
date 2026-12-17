@@ -72,7 +72,7 @@ namespace MetroStudio
             allowUnderground = true;
             requireUnderground = BuilderState.PanelOpen
                 && (BuilderState.Phase == MetroStudioUISystem.PhasePlatform
-                    || BuilderState.Phase >= MetroStudioUISystem.PhasePlan);
+                    || (BuilderState.Phase >= MetroStudioUISystem.PhasePlan && !PickingIntake));
         }
 
         public override void SetUnderground(bool underground)
@@ -112,6 +112,13 @@ namespace MetroStudio
         [Preserve]
         protected override void OnStopRunning()
         {
+            if (_buildStep == BuildStep.IntakePreview || _buildStep == BuildStep.IntakeApplying
+                || _buildStep == BuildStep.IntakeSettling)
+            {
+                ClearDefinitions();
+                CompleteStationBuild(complete: true, members: _directMembers, direct: "directStopped");
+            }
+            ClearIntakeSelection();
             EnableActions(false);
             requireUnderground = false;
             BuilderState.CursorValid = false;
@@ -123,7 +130,7 @@ namespace MetroStudio
             base.InitializeRaycast();
             // Only street exits can use a network's physical surface.
             // No snap flags or curve-centre position: retain the actual hit.
-            bool exit = BuilderState.Phase == MetroStudioUISystem.PhaseExit;
+            bool exit = BuilderState.Phase == MetroStudioUISystem.PhaseExit || PickingIntake;
             m_ToolRaycastSystem.typeMask = exit ? TypeMask.Terrain | TypeMask.Net : TypeMask.Terrain;
             m_ToolRaycastSystem.netLayerMask = exit
                 ? Game.Net.Layer.Road | Game.Net.Layer.PublicTransportRoad | Game.Net.Layer.Pathway
@@ -153,6 +160,7 @@ namespace MetroStudio
                     // the tool stays active so phase 4 can Apply.
                     BuilderState.CursorValid = false;
                     HandleKeys();
+                    if (PickingIntake && !BuilderState.Building) ReadIntakeClick();
                     UpdateBuild();
                     return inputDeps;
                 }

@@ -31,7 +31,7 @@ namespace MetroStudio
     /// </summary>
     public sealed partial class MetroStudioToolSystem
     {
-        private enum BuildStep { Idle, Materializing, Applying, Settling }
+        private enum BuildStep { Idle, Materializing, Applying, Settling, IntakePreview, IntakeApplying, IntakeSettling }
 
         private BuildStep _buildStep = BuildStep.Idle;
         private int _buildFrame;
@@ -120,6 +120,30 @@ namespace MetroStudio
                     if (frame - _buildFrame >= 12)
                         FinishBuild();
                     break;
+                case BuildStep.IntakePreview:
+                    if (frame - _buildFrame < 12) break;
+                    _buildStep = BuildStep.IntakeApplying;
+                    break;
+                case BuildStep.IntakeApplying:
+                    if (!ValidateIntakePreview() || !GetAllowApply())
+                    {
+                        LogPlacementErrors();
+                        ClearDefinitions();
+                        applyMode = ApplyMode.Clear;
+                        Mod.log.Warn($"{DirectTag} utility preview blocked; station retained.");
+                        CompleteStationBuild(true, _directMembers, "directRejected");
+                        break;
+                    }
+                    applyMode = ApplyMode.Apply;
+                    _buildStep = BuildStep.IntakeSettling;
+                    _buildFrame = frame;
+                    break;
+                case BuildStep.IntakeSettling:
+                    if (frame - _buildFrame < 24) break;
+                    ClearDefinitions();
+                    bool connected = AuditDirectEndpoints();
+                    CompleteStationBuild(true, _directMembers, connected ? "directUnverified" : "directRejected");
+                    break;
             }
         }
 
@@ -154,6 +178,12 @@ namespace MetroStudio
             _shaftRoute = null;
             _splitB1 = !_vanillaProbe && IsSplitB1Layout();
             _shaftC2 = !_vanillaProbe && !_splitB1;
+            _directBuild = _shaftC2 && PickingIntake;
+            if (_directBuild && !TryPrepareDirectIntake(station))
+            {
+                RefuseBuild("directMissing", "Selected intake or native utility prefabs are unavailable.");
+                return;
+            }
             foreach (var p in platforms)
             {
                 Entity prefab = Entity.Null;
@@ -289,6 +319,11 @@ namespace MetroStudio
                         // The C1 access clone retains only its authored walk path.
                         _exitRamps.Add(ownedCourses[start]);
                     }
+                }
+                if (_directBuild)
+                {
+                    var core = _expectedObjects[StationRootIndex];
+                    AddCoreIntakePorts(core.Prefab, core.Origin, ownedCourses);
                 }
                 if (_shaftC2 && !TryPrepareShaftC2(path, station, _exitRamps, publicWalk))
                 {
@@ -753,19 +788,48 @@ namespace MetroStudio
                 if (!_vanillaProbe && !SharedStation) SnapshotBuiltStation();
                 WriteReceipt(members);
             }
+            if (complete && _directBuild)
+            {
+                try
+                {
+                    if (TryStartDirectCourses(members)) return;
+                }
+                catch (Exception error)
+                {
+                    ClearDefinitions();
+                    applyMode = ApplyMode.Clear;
+                    Mod.log.Warn($"{DirectTag} utility emission aborted; station kept: {error.Message}");
+                }
+                CompleteStationBuild(true, members, "directRejected");
+                return;
+            }
+            CompleteStationBuild(complete, members);
+        }
+
+        private void ClearDefinitions()
+        {
+            foreach (var def in _definitions)
+                if (EntityManager.Exists(def)) EntityManager.DestroyEntity(def);
+            _definitions.Clear();
+        }
+
+        private void CompleteStationBuild(bool complete, int members, string direct = null)
+        {
+            _buildStep = BuildStep.Idle;
             BuilderState.Building = false;
             // A partial Apply leaves live parts: do not auto-retry and duplicate them.
             BuilderState.BuildDone = members > 0;
-            BuilderState.BuildStatus = complete
+            BuilderState.BuildStatus = direct ?? (complete
                 ? (_vanillaProbe ? "probeDone"
                     : SharedStation && NativeExitRoad(_splitB1Root) == Entity.Null ? "doneNoRoad" : "done")
-                : members > 0 ? "partial" : "failed";
+                : members > 0 ? "partial" : "failed");
             if (complete && !_vanillaProbe)
             {
                 // Auto-reset: the built station is in the world, so
                 // clear the plan and return to phase 1 for the next
                 // station. BuildStatus stays "done" until the next
                 // plan edit so the user sees the confirmation.
+                ClearIntakeSelection();
                 BuilderState.Plan.Clear();
                 BuilderState.Exits.Clear();
                 BuilderState.InvalidateStation();
