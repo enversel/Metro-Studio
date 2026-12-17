@@ -190,9 +190,9 @@ namespace MetroStudio
                     return;
                 }
             }
-            if (_directBuild && !TryPrepareDirectIntake(station))
+            if (_directBuild && !TryPrepareDirectIntake(station, out string intakeFailure))
             {
-                RefuseBuild("directMissing", "Selected intake or native utility prefabs are unavailable.");
+                RefuseBuild(intakeFailure, $"Direct intake preflight rejected: {intakeFailure}.");
                 return;
             }
             foreach (var p in platforms)

@@ -101,7 +101,7 @@ export const MetroStudioPanel = () => {
   const buildStatus = useValue(buildStatus$);
   const intake = useValue(intakeStatus$);
   const intakeRevision = useValue(intakeGateRevision$);
-  const intakeMismatch = (underground > 1 || exits > 1) && intakeRevision !== "r2";
+  const intakeMismatch = (underground > 1 || exits > 1) && intakeRevision !== "r3";
   const canConfirmBuild = !intakeMismatch && (!intake || intake === "picked")
     && !["building", "done", "probeDone", "partial"].includes(buildStatus);
   const walkDiag = useValue(walkDiag$);
@@ -281,6 +281,10 @@ export const MetroStudioPanel = () => {
         <div className={styles.hint}>
           {buildStatus === "building"
             ? t("overlay.building", "Building...")
+            : buildStatus === "directTerrain"
+              ? t("intake.terrain", "The ground is too low along this route. Keep the plan and pick another road tap.")
+            : buildStatus === "directAssets"
+              ? t("intake.assets", "Could not find a compatible native low-voltage cable or combined pipe.")
             : buildStatus === "directMissing"
               ? t("intake.missing", "The selected intake, route or utility asset is unavailable. Check [direct intake].")
             : buildStatus === "probeDone"

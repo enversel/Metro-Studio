@@ -81,6 +81,8 @@
   "intake.pick": "Click near a supplied road junction or end to choose the intake.",
   "intake.invalid": "Pick a ground road junction with both utilities, 24–180 m from the core.",
   "intake.picked": "Intake selected. Right-click to clear it.",
+  "intake.terrain": "The ground is too low along this route. Keep the plan and pick another road tap.",
+  "intake.assets": "Could not find a compatible native low-voltage cable or combined pipe.",
   "intake.missing": "The selected intake, route or utility asset is unavailable. Check [direct intake].",
   "intake.unverified": "Utility lines placed. Check actual electricity, water and sewage at the shaft core.",
   "intake.stopped": "Station kept; the intake test was interrupted.",

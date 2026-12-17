@@ -9,9 +9,25 @@ namespace MetroStudio.Core
             => !vanillaProbe && !legacySingleLayout;
 
         internal static bool FitsReach(float horizontalMetres) => horizontalMetres >= 24f && horizontalMetres <= 180f;
-        // Allow only the source approach to rise to the ground-level road
-        // node. After the drop the entire service alignment must stay buried.
-        internal static bool FitsCover(float t, float terrainCover)
-            => t > 0f && t <= 1f && terrainCover >= (t < 0.30f ? -0.05f : 2f);
+        internal const float MaxControlDrop = 8f;
+        private const float EndCollar = 6f;
+
+        // A road node can legitimately sit above its terrain sample. Permit
+        // only that measured difference, tapering it over the road-side collar.
+        internal static float RequiredCover(float t, float fromTap, float tapRise)
+        {
+            if (t >= 0.30f) return 2f;
+            float fraction = System.Math.Max(0f, 1f - fromTap / EndCollar);
+            return -0.05f - fraction * System.Math.Max(0f, System.Math.Min(2f, tapRise));
+        }
+
+        // Matching Y changes to both inner Bezier controls affect Y(t) by
+        // 3*t*(1-t)*drop. Neither native endpoint can be moved by this fit.
+        internal static float RequiredControlDrop(float t, float deficit)
+        {
+            if (deficit <= 0f) return 0f;
+            float influence = 3f * t * (1f - t);
+            return influence > 0f ? (deficit + 0.02f) / influence : float.PositiveInfinity;
+        }
     }
 }

@@ -2,7 +2,7 @@
 
 **Experimental: a tap is required for every new independent shaft on this
 branch.** There is no extra Options switch. At startup the log must say
-that the direct intake gate is r2; the step-4 UI also checks this revision.
+that the direct intake gate is r3; the step-4 UI also checks this revision.
 This branch has
 no service-road experiment, AP dependency, or changes to old station layouts.
 The intake is a connection to an existing road junction/end, not a separate
@@ -40,8 +40,9 @@ efficiency. There is no scripted promise of power, water or sewage.
 
 ## Failure boundaries
 
-The geometry proposal refuses a stale tap or an exposed route before initial
-construction. The station and utility lines use separate native Apply passes.
+The geometry proposal lowers its inner curve controls, without moving the
+road or core, to fit modest dips. It rejects a stale tap or a route that
+cannot be kept buried within that bound before initial construction. The station and utility lines use separate native Apply passes.
 The second pass requires both new utility edges to bind to the selected node
 and the core's respective owned utility port; it refuses deletions or road
 edge topology changes. A rejected utility preview leaves the station intact.

@@ -82,10 +82,13 @@ class Fixture {
         Check(DirectUtilityGeometry.FitsReach(180f));
         Check(!DirectUtilityGeometry.FitsReach(180.01f));
         Check(!DirectUtilityGeometry.FitsReach(float.NaN));
-        Check(DirectUtilityGeometry.FitsCover(0.1f, 0.05f));
-        Check(!DirectUtilityGeometry.FitsCover(0.1f, -2f));
-        Check(!DirectUtilityGeometry.FitsCover(0.5f, 1.9f));
-        Check(DirectUtilityGeometry.FitsCover(0.5f, 2.1f));
+        Check(DirectUtilityGeometry.RequiredCover(0.1f, 2f, 0.5f) < -0.3f);
+        Check(DirectUtilityGeometry.RequiredCover(0.15f, 8f, 0.5f) == -0.05f);
+        Check(DirectUtilityGeometry.RequiredCover(0.5f, 50f, 0.5f) == 2f);
+        Check(DirectUtilityGeometry.RequiredControlDrop(0.5f, -1f) == 0f);
+        Check(Math.Abs(DirectUtilityGeometry.RequiredControlDrop(0.5f, 1.48f) - 2f) < 1e-5f);
+        Check(float.IsPositiveInfinity(DirectUtilityGeometry.RequiredControlDrop(1f, 0.1f)));
+        Check(DirectUtilityGeometry.RequiredControlDrop(0.5f, 7f) > DirectUtilityGeometry.MaxControlDrop);
         Check(DirectUtilityGeometry.PipeDepth < DirectUtilityGeometry.PowerDepth);
         Console.WriteLine("Free placement, ramp elevations, side links and direct intake geometry fixtures passed.");
     }

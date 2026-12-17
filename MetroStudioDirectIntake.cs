@@ -26,7 +26,7 @@ namespace MetroStudio
         private Entity _electricCable, _combinedPipe, _powerMarker, _pipeMarker;
         private Entity _powerPort, _pipePort;
 
-        internal const string IntakeGateRevision = "r2";
+        internal const string IntakeGateRevision = "r3";
         internal static bool RequiresIntake => DirectUtilityGeometry.RequiresTap(
             Mod.Settings?.VanillaB1Probe == true, IsSplitB1Layout());
         internal bool PickingIntake => RequiresIntake && BuilderState.Phase == MetroStudioUISystem.PhaseConfirm;
@@ -153,8 +153,9 @@ namespace MetroStudio
                 && math.distancesq(p, _tapPosition) < 1f;
         }
 
-        private bool TryPrepareDirectIntake(StationPlan station)
+        private bool TryPrepareDirectIntake(StationPlan station, out string failure)
         {
+            failure = "directMissing";
             _directMembers = 0;
             if (!FitsDirectReach(station)) return false;
             _electricCable = Entity.Null;
@@ -192,18 +193,21 @@ namespace MetroStudio
             if (_pipeMarker == Entity.Null) _pipeMarker = _combinedPipe;
             if (_electricCable == Entity.Null || _combinedPipe == Entity.Null)
             {
+                failure = "directAssets";
                 Mod.log.Warn($"{DirectTag} missing eligible native low-voltage cable or combined pipe.");
                 return false;
             }
             var shaft = new float3((float)station.Shaft.X, 0f, (float)station.Shaft.Z);
             if (!TrySampleTerrainY(shaft.x, shaft.z, out shaft.y)
-                || !TryDirectCurve(_tapPosition, PortPosition(shaft, true), out _)
-                || !TryDirectCurve(_tapPosition, PortPosition(shaft, false), out _))
+                || !TryDirectCurve(_tapPosition, PortPosition(shaft, true), "power plan", out _)
+                || !TryDirectCurve(_tapPosition, PortPosition(shaft, false), "water plan", out _))
             {
+                failure = "directTerrain";
                 Mod.log.Warn($"{DirectTag} terrain profile cannot keep the two proposed lines buried.");
                 return false;
             }
             Mod.log.Info($"{DirectTag} cable='{PrefabName(_electricCable)}' pipe='{PrefabName(_combinedPipe)}' markerPower='{PrefabName(_powerMarker)}' markerPipe='{PrefabName(_pipeMarker)}'");
+            failure = "";
             return true;
         }
 
@@ -302,7 +306,7 @@ namespace MetroStudio
             var a = EntityManager.GetComponentData<Node>(_utilityTap).m_Position;
             var b = EntityManager.GetComponentData<Node>(destination).m_Position;
             if (!TrySampleTerrainY(a.x, a.z, out var ay) || !TrySampleTerrainY(b.x, b.z, out var by)) return false;
-            if (!TryDirectCurve(a, b, out var c)) return false;
+            if (!TryDirectCurve(a, b, prefab == _electricCable ? "power live" : "water live", out var c)) return false;
             var start = CourseEnd(a, c.b - a, 0f, CoursePosFlags.IsFirst | CoursePosFlags.FreeHeight);
             start.m_Entity = _utilityTap;
             start.m_Elevation = new float2(a.y - ay);
@@ -321,20 +325,45 @@ namespace MetroStudio
             return true;
         }
 
-        private bool TryDirectCurve(float3 a, float3 b, out Bezier4x3 c)
+        private bool TryDirectCurve(float3 a, float3 b, string label, out Bezier4x3 c)
         {
             var control1 = math.lerp(a, b, 0.22f);
             var control2 = math.lerp(a, b, 0.63f);
             control1.y = control2.y = math.min(a.y - 5f, b.y);
             c = new Bezier4x3(a, control1, control2, b);
-            int steps = math.max(12, (int)math.ceil(math.distance(a.xz, b.xz) / 2f));
+            if (!TrySampleTerrainY(a.x, a.z, out var tapGround)) return false;
+            float tapRise = a.y - tapGround;
+            int steps = math.max(16, (int)math.ceil(math.distance(a.xz, b.xz)));
+            var groundSamples = new float[steps + 1];
+            float drop = 0f;
             for (int i = 1; i <= steps; i++)
             {
                 float t = (float)i / steps;
                 var p = MathUtils.Position(c, t);
-                if (!TrySampleTerrainY(p.x, p.z, out var ground)
-                    || !DirectUtilityGeometry.FitsCover(t, ground - p.y)) return false;
+                if (!TrySampleTerrainY(p.x, p.z, out groundSamples[i])) return false;
+                float cover = groundSamples[i] - p.y;
+                float required = DirectUtilityGeometry.RequiredCover(t, math.distance(p.xz, a.xz), tapRise);
+                float correction = DirectUtilityGeometry.RequiredControlDrop(t, required - cover);
+                if (correction > DirectUtilityGeometry.MaxControlDrop)
+                {
+                    Mod.log.Warn($"{DirectTag} {label} clearance blocked at {p}: cover={cover:F2}m required={required:F2}m controlDrop={correction:F2}m");
+                    return false;
+                }
+                drop = math.max(drop, correction);
             }
+            control1.y -= drop;
+            control2.y -= drop;
+            c = new Bezier4x3(a, control1, control2, b);
+            // Verify the actual course using the same terrain samples. Only
+            // inner control heights changed; horizontal sample points are unchanged.
+            for (int i = 1; i <= steps; i++)
+            {
+                float t = (float)i / steps;
+                var p = MathUtils.Position(c, t);
+                float required = DirectUtilityGeometry.RequiredCover(t, math.distance(p.xz, a.xz), tapRise);
+                if (groundSamples[i] - p.y < required - 0.001f) return false;
+            }
+            Mod.log.Info($"{DirectTag} {label} clearance accepted controlDrop={drop:F2}m tapRise={tapRise:F2}m");
             return true;
         }
 
