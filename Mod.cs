@@ -49,10 +49,14 @@ namespace MetroStudio
             updateSystem.UpdateAt<MetroStudioOverlaySystem>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<RoadAccessAuditSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<WalkDiagnosticSystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateBefore<DirectWaterRegistrationSystem,
+                Game.Simulation.WaterPipeBuildingGraphSystem>(SystemUpdatePhase.Modification4B);
+            updateSystem.UpdateAt<DirectWaterRegistrationAuditSystem>(SystemUpdatePhase.Modification5);
+            updateSystem.UpdateAt<DirectSupplyAuditSystem>(SystemUpdatePhase.UIUpdate);
             // One-shot vanilla station prefab survey (diagnostic).
             updateSystem.UpdateAt<PrefabSurveySystem>(SystemUpdatePhase.UIUpdate);
 
-            log.Info("Metro Studio loaded.");
+            log.Info("Metro Studio loaded. [manual utilities] v1; no automatic intake placement.");
         }
 
         public void OnDispose()

@@ -215,6 +215,12 @@ export const MetroStudioPanel = () => {
         </div>
       )}
 
+      {phase === 1 && platforms === 0 && buildStatus === "doneManualUtilities" && (
+        <div className={styles.hint}>
+          {t("overlay.doneManualUtilities", "Station built. Connect the shaft core to the city using a low-voltage ground cable and a combined water and sewage pipe.")}
+        </div>
+      )}
+
       {phase === 1 && (
         <div className={styles.hint}>
           {underground >= 4 || nextDepth < -50

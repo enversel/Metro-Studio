@@ -77,5 +77,6 @@
   "overlay.probePlan": "The B1 comparison test needs exactly one underground platform at -20 m.",
   "settings.VanillaB1CloneProbe.label": "Use clone for the vanilla B1 comparison",
   "settings.VanillaB1CloneProbe.desc": "When the B1 comparison test is enabled, place a renamed but otherwise unchanged copy of the vanilla station.",
+  "overlay.doneManualUtilities": "Station built. Connect the shaft core to the city using a low-voltage ground cable and a combined water and sewage pipe.",
   "overlay.doneNoRoad": "Station built. The game has not linked the main entrance to a road yet. Check services and passenger access."
 }

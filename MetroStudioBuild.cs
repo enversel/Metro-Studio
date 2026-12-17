@@ -263,6 +263,7 @@ namespace MetroStudio
                 Mod.log.Info("Metro Studio [probe] baseline: one vanilla B1 station only; the station's own rail and access path are included, extra planned exits and free paths are not.");
 
             var ownedCourses = new List<OwnedStationCourse>();
+            _manualPortsPlanned = false;
             _exitRamps.Clear();
             _streetCourses.Clear();
             var publicWalk = new List<OwnedStationCourse>();
@@ -289,6 +290,11 @@ namespace MetroStudio
                         // The C1 access clone retains only its authored walk path.
                         _exitRamps.Add(ownedCourses[start]);
                     }
+                }
+                if (_shaftC2)
+                {
+                    var core = _expectedObjects[StationRootIndex];
+                    _manualPortsPlanned = TryPlanCoreUtilityPorts(core.Prefab, core.Origin, ownedCourses);
                 }
                 if (_shaftC2 && !TryPrepareShaftC2(path, station, _exitRamps, publicWalk))
                 {
@@ -758,6 +764,7 @@ namespace MetroStudio
             BuilderState.BuildDone = members > 0;
             BuilderState.BuildStatus = complete
                 ? (_vanillaProbe ? "probeDone"
+                    : _shaftC2 && _manualPortsPlanned ? "doneManualUtilities"
                     : SharedStation && NativeExitRoad(_splitB1Root) == Entity.Null ? "doneNoRoad" : "done")
                 : members > 0 ? "partial" : "failed";
             if (complete && !_vanillaProbe)
