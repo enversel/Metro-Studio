@@ -54,7 +54,7 @@ namespace MetroStudio
         private bool TryPrepareShaftC2(Entity path, StationPlan station,
             List<OwnedStationCourse> ramps, List<OwnedStationCourse> courses)
         {
-            if (!station.HasShaft || ramps.Count != _expectedObjects.Count - StreetIndex || ramps.Count == 0) return false;
+            if (!station.HasShaft || ramps.Count != ExitEndIndex - StreetIndex || ramps.Count == 0) return false;
             var bottoms = new List<WalkPoint>();
             var floors = new List<List<WalkPoint>>();
             _shaftMouths.Clear();
@@ -126,7 +126,7 @@ namespace MetroStudio
                         i + 1 == segments ? q : math.lerp(p, q, (float)(i + 1) / segments)));
                 count += segments;
             }
-            Mod.log.Info($"Metro Studio [shaft C2] planned {count} owned walk pieces, "
+            Mod.log.Info($"Metro Studio [shaft C2] planned {count} shared walk pieces, "
                 + $"entrances={best.Entries.Count} floors={best.Landings.Count}.");
             return true;
         }
@@ -163,17 +163,17 @@ namespace MetroStudio
             var graph = new Dictionary<Entity, List<Entity>>();
             var positions = new Dictionary<Entity, float3>();
             int links = 0;
-            if (_splitB1Root != Entity.Null && EntityManager.Exists(_splitB1Root)
-                && EntityManager.HasBuffer<Game.Net.SubNet>(_splitB1Root))
+            var query = GetEntityQuery(ComponentType.ReadOnly<MetroStationMember>(),
+                ComponentType.ReadOnly<Edge>(), ComponentType.Exclude<Temp>(), ComponentType.Exclude<Deleted>());
+            using (var edges = query.ToEntityArray(Unity.Collections.Allocator.Temp))
             {
-                var nets = EntityManager.GetBuffer<Game.Net.SubNet>(_splitB1Root, true);
-                for (int i = 0; i < nets.Length; i++)
+                foreach (var e in edges)
                 {
-                    var e = nets[i].m_SubNet;
-                    if (!EntityManager.HasComponent<Edge>(e)
+                    if (EntityManager.GetComponentData<MetroStationMember>(e).GroupId != _groupId
                         || !EntityManager.HasComponent<PrefabRef>(e)
                         || EntityManager.GetComponentData<PrefabRef>(e).m_Prefab != _expectedPedPrefab
-                        || EntityManager.HasComponent<Deleted>(e) || EntityManager.HasComponent<Temp>(e)) continue;
+                        || (EntityManager.HasComponent<Owner>(e)
+                            && EntityManager.GetComponentData<Owner>(e).m_Owner != Entity.Null)) continue;
                     var edge = EntityManager.GetComponentData<Edge>(e);
                     if (!EntityManager.HasComponent<Node>(edge.m_Start)
                         || !EntityManager.HasComponent<Node>(edge.m_End)) continue;
@@ -240,7 +240,7 @@ namespace MetroStudio
                 Mod.log.Info($"Metro Studio [shaft C2] floor={i + 1} hubToPlatform={good}.");
             }
             bool separateRail = AuditIndependentRail();
-            Mod.log.Info($"Metro Studio [shaft C2] group={_groupId} ownedWalkEdges={links} "
+            Mod.log.Info($"Metro Studio [shaft C2] group={_groupId} publicWalkEdges={links} "
                 + $"exitPaths={exits}/{route.Entries.Count} floorPaths={floors}/{route.Landings.Count} "
                 + $"independentRail={separateRail}.");
             return exits == route.Entries.Count && floors == route.Landings.Count && separateRail;

@@ -60,6 +60,8 @@ namespace MetroStudio
         private bool _shaftC2;
         private bool SharedStation => _splitB1 || _shaftC2;
         private int StreetIndex => _expectedPlatforms.Count;
+        private int ExitEndIndex => _shaftC2 ? _expectedObjects.Count - 1 : _expectedObjects.Count;
+        private int StationRootIndex => _shaftC2 ? ExitEndIndex : StreetIndex;
 
         private const float PedPieceLength = 40f;
         private const float PlatformWalkOffset = 1f;
@@ -178,7 +180,7 @@ namespace MetroStudio
                 else
                 {
                     int depth = (int)Math.Round(p.Depth);
-                    var module = clones.ShaftModuleForDepth(depth);
+                    var module = clones.IndependentModuleForDepth(depth);
                     prefab = clones.IsReady(module) ? module : Entity.Null;
                     mode = "shared-shaft";
                 }
@@ -217,7 +219,7 @@ namespace MetroStudio
                     // The primary entrance is the only serviced station.
                     // Other entrances do not duplicate station services.
                     // Do not move the selected position to satisfy a road snap.
-                    var prefab = clones.StreetEntrancePrefab(exit.Number);
+                    var prefab = _shaftC2 ? clones.ExitPrefab : clones.StreetEntrancePrefab(exit.Number);
                     var origin = new float3((float)exit.X, (float)exit.GroundY, (float)exit.Z);
                     if (!clones.IsReady(prefab) || !math.all(math.isfinite(origin)))
                     {
@@ -238,6 +240,17 @@ namespace MetroStudio
                 }
                 if (_shaftC2)
                 {
+                    var shaft = new float3((float)station.Shaft.X, 0f, (float)station.Shaft.Z);
+                    if (!station.HasShaft || !clones.IsReady(clones.IndependentShaftCore)
+                        || !TrySampleTerrainY(shaft.x, shaft.z, out shaft.y))
+                    {
+                        RefuseBuild("assetUnavailable", "Independent shaft core is not ready.");
+                        return;
+                    }
+                    // Ground-level origin for the engine's lot bookkeeping only.
+                    // This data-only core has no street mesh, stairs or stops.
+                    _expectedObjects.Add((clones.IndependentShaftCore, shaft, 0f));
+                    Mod.log.Info($"Metro Studio [shaft core] planned at {shaft}; equal entrances={BuilderState.Exits.Count}.");
                     path = FindPrefab("Invisible Pedestrian Path");
                     if (path == Entity.Null || !EntityManager.HasComponent<NetData>(path))
                     {
@@ -252,50 +265,24 @@ namespace MetroStudio
             var ownedCourses = new List<OwnedStationCourse>();
             _exitRamps.Clear();
             _streetCourses.Clear();
+            var publicWalk = new List<OwnedStationCourse>();
             try
             {
                 for (int i = 0; i < _expectedObjects.Count; i++)
                 {
+                    if (_shaftC2 && i == StationRootIndex) continue;
                     var o = _expectedObjects[i];
-                    int start = ownedCourses.Count;
+                    var destination = _shaftC2 && i >= StreetIndex ? publicWalk : ownedCourses;
+                    int start = destination.Count;
                     PrepareOwnedSubnets(o.Prefab, o.Origin,
-                        quaternion.RotateY(math.radians(o.Angle)), ownedCourses);
-                    if (ownedCourses.Count == start)
+                        quaternion.RotateY(math.radians(o.Angle)), destination);
+                    if (destination.Count == start)
                         throw new InvalidOperationException($"No authored networks for '{PrefabName(o.Prefab)}'.");
-                    if (_shaftC2 && i > StreetIndex)
-                    {
-                        var primary = _expectedObjects[StreetIndex];
-                        for (int j = start; j < ownedCourses.Count; j++)
-                        {
-                            // Keep authored world coordinates but use a
-                            // common owner for all walk nodes, so native net
-                            // creation can join a ramp to its approach.
-                            var ramp = ownedCourses[j];
-                            if (ramp.Prefab != path)
-                                throw new InvalidOperationException("Unexpected non-pedestrian entrance subnet.");
-                            float dy = ramp.Owner.m_Position.y - primary.Origin.y;
-                            ramp.Owner = new OwnerDefinition
-                            {
-                                m_Prefab = primary.Prefab,
-                                m_Position = primary.Origin,
-                                m_Rotation = quaternion.RotateY(math.radians(primary.Angle)),
-                            };
-                            // Only a mesh-fixed endpoint is relative to the new
-                            // owner. The unfixed mouth retains the authored offset
-                            // above its own surface, including on sloping sites.
-                            RebaseRamp(ref ramp.Course.m_StartPosition, dy);
-                            RebaseRamp(ref ramp.Course.m_EndPosition, dy);
-                            ownedCourses[j] = ramp;
-                        }
-                    }
                     if (_shaftC2 && i >= StreetIndex)
                     {
-                        // One native authored ramp per entrance; use its
-                        // real lower endpoint, not a guessed ground offset.
-                        int rampIndex = ownedCourses.FindIndex(start, c => c.Prefab == path);
-                        if (rampIndex < 0)
-                            throw new InvalidOperationException($"Exit {i - StreetIndex + 1} has no authored ramp.");
-                        _exitRamps.Add(ownedCourses[rampIndex]);
+                        if (publicWalk.Count != start + 1 || publicWalk[start].Prefab != path)
+                            throw new InvalidOperationException($"Exit {i - StreetIndex + 1} requires one pedestrian ramp.");
+                        _exitRamps.Add(publicWalk[start]);
                     }
                     else if (_splitB1 && i == StreetIndex && ownedCourses.Count == start + 1)
                     {
@@ -303,12 +290,16 @@ namespace MetroStudio
                         _exitRamps.Add(ownedCourses[start]);
                     }
                 }
-                if (_shaftC2 && !TryPrepareShaftC2(path, station, _exitRamps, ownedCourses))
+                if (_shaftC2 && !TryPrepareShaftC2(path, station, _exitRamps, publicWalk))
                 {
                     RefuseBuild("shaftRoute", "Cannot keep the C2 corridors underground at these elevations.");
                     return;
                 }
-                if (_shaftC2) AppendStreetCourses(ownedCourses);
+                if (_shaftC2)
+                {
+                    AppendStreetCourses(publicWalk);
+                    PrepareIndependentWalk(publicWalk);
+                }
             }
             catch (Exception e)
             {
@@ -324,8 +315,9 @@ namespace MetroStudio
             BuilderState.BuildStatus = "building";
             if (SharedStation)
             {
-                var root = _expectedObjects[StreetIndex];
-                for (int i = StreetIndex; i < _expectedObjects.Count; i++)
+                var root = _expectedObjects[StationRootIndex];
+                if (_shaftC2) EmitObject(root.Prefab, root.Origin, root.Angle);
+                for (int i = StreetIndex; i < ExitEndIndex; i++)
                 {
                     var exit = _expectedObjects[i];
                     EmitObject(exit.Prefab, exit.Origin, exit.Angle);
@@ -347,10 +339,11 @@ namespace MetroStudio
                     EmitObject(o.Prefab, o.Origin, o.Angle);
             foreach (var course in ownedCourses)
                 EmitOwnedStationCourse(course);
+            foreach (var segment in publicWalk)
+                EmitOwnedStationCourse(segment);
             _emittedObjects = _expectedObjects.Count;
             _expectedPedPrefab = path;
-            // Native inside links (C1) or a common owned pedestrian net.
-            _emittedPedSegments = 0;
+            _emittedPedSegments = publicWalk.Count;
             Mod.log.Info($"Metro Studio [probe] emitted {_emittedObjects} objects, "
                 + $"{ownedCourses.Count} owned subnets and "
                 + $"{_emittedPedSegments} free pedestrian segments (group {_groupId}).");
@@ -642,7 +635,7 @@ namespace MetroStudio
                 if ((_vanillaProbe || SharedStation) && EntityManager.HasComponent<Game.Objects.Transform>(e))
                 {
                     int index = FindExpectedObject(e, new HashSet<int>());
-                    if (SharedStation && index >= StreetIndex)
+                    if (SharedStation && index >= StreetIndex && index < ExitEndIndex)
                         RoadAccessAuditSystem.Log(EntityManager, e, Entity.Null, _groupId, "pre-apply");
                     else if (_vanillaProbe && index == 0)
                         RoadAccessAuditSystem.Log(EntityManager, e, _probeRoad, _groupId, "pre-apply");
@@ -706,7 +699,7 @@ namespace MetroStudio
                         {
                             matchedObjects.Add(index);
                             objects++;
-                            if (SharedStation && index >= StreetIndex)
+                            if (SharedStation && index >= StreetIndex && index < ExitEndIndex)
                                 World.GetOrCreateSystemManaged<RoadAccessAuditSystem>()
                                     .CheckAfterApply(e, NativeExitRoad(e), _groupId,
                                         index - StreetIndex + 1);
@@ -745,7 +738,7 @@ namespace MetroStudio
                     _streetCourses.TryGetValue(i + 1, out var street);
                     World.GetOrCreateSystemManaged<RoadAccessAuditSystem>().CheckMouth(
                         _splitB1Root, _sharedExits[i], _groupId, i + 1,
-                        _exitRamps[i].Prefab, _exitRamps[i].Course, street.Street, street.Course);
+                        _exitRamps[i].Prefab, _exitRamps[i].Course, street.Street, street.Course, _shaftC2);
                 }
             bool complete = linkedSplit && shaftOk && objects == _emittedObjects
                 && pedEdges >= _emittedPedSegments

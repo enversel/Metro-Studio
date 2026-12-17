@@ -44,6 +44,7 @@ namespace MetroStudio
             { -10, -15, -20, -25, -30, -35, -40, -45, -50 };
         private const string TrackPrefabName = "Double Subway Track";
         private const string StopPrefabName = "Integrated Subway Stop - Middle";
+        private const string ShaftCoreName = "MetroStudio Independent Shaft Core";
         private const string AccessB1RootName = "MetroStudio B1 Street Access";
         private const string AccessB1PlatformName = "MetroStudio B1 Station Platform";
         private const string ShaftUpperName = "MetroStudio C2 Upper Platform";
@@ -60,6 +61,12 @@ namespace MetroStudio
         public Entity PlatformPrefab { get; private set; }
         public Entity ExitPrefab { get; private set; }
         public Entity AccessB1Root { get; private set; }
+        public Entity IndependentShaftCore { get; private set; }
+        private static readonly int[] IndependentDepths = { -20, -30, -40, -50 };
+        private readonly Dictionary<int, Entity> _independentModules = new Dictionary<int, Entity>();
+        private static string IndependentModuleName(int depth) => "MetroStudio Independent Shaft Platform " + depth;
+        public Entity IndependentModuleForDepth(int depth)
+            => _independentModules.TryGetValue(depth, out var module) ? module : Entity.Null;
         public Entity StreetEntrancePrefab(int number) => number == 1 ? AccessB1Root : ExitPrefab;
         public Entity AccessB1Platform { get; private set; }
         public Entity VanillaB1Clone { get; private set; }
@@ -84,7 +91,9 @@ namespace MetroStudio
             && _nativeDepthClones.Count >= CloneDepths.Length
             && AccessB1Root != Entity.Null && AccessB1Platform != Entity.Null
             && ShaftUpperPlatform != Entity.Null && ShaftLowerPlatform != Entity.Null
-            && _shaftModules.Count == CloneDepths.Length - 2;
+            && _shaftModules.Count == CloneDepths.Length - 2
+            && IndependentShaftCore != Entity.Null
+            && _independentModules.Count == IndependentDepths.Length;
 
         /// <summary>Depth clone whose track sits at the given
         /// depth with the building origin at ground level, or
@@ -153,6 +162,10 @@ namespace MetroStudio
                     if (depth != -20 && depth != -30)
                         MapExistingDepth(_shaftModules, depth, ShaftModuleName(depth));
                 }
+                if (IndependentShaftCore == Entity.Null)
+                    IndependentShaftCore = FindExisting(ShaftCoreName);
+                foreach (int depth in IndependentDepths)
+                    MapExistingDepth(_independentModules, depth, IndependentModuleName(depth));
                 if (AllRegistered)
                 {
                     if (RegisteredFrame < 0)
@@ -217,7 +230,10 @@ namespace MetroStudio
                             if (e != Entity.Null) _nativeDepthClones[depth] = e;
                         }
                 if (track != null && donor != null)
+                {
                     RegisterSplitB1(source, platformSource, track, donor);
+                    RegisterIndependentShaft(source, platformSource, track, donor);
+                }
 
                 if (RegisteredFrame < 0 && ExitPrefab != Entity.Null)
                 {
@@ -561,6 +577,41 @@ namespace MetroStudio
                     depth, track, vanilla, donor, root, 10 + (-depth / 5)));
                 if (e != Entity.Null) _shaftModules[depth] = e;
             }
+        }
+
+        private void RegisterIndependentShaft(BuildingPrefab vanilla, BuildingPrefab elevated,
+            NetPrefab track, ObjectSubNetInfo donor)
+        {
+            if (IndependentShaftCore == Entity.Null)
+            {
+                var core = (BuildingPrefab)vanilla.Clone(ShaftCoreName);
+                core.m_Meshes = Array.Empty<ObjectMeshInfo>();
+                core.m_LotWidth = core.m_LotDepth = 1;
+                core.Remove<ObjectSubObjects>();
+                core.Remove<ObjectSubNets>();
+                core.Remove<ObjectSubAreas>();
+                core.Remove<UIObject>();
+                core.Remove<Unlockable>();
+                core.Remove<UnlockOnBuild>();
+                core.Remove<ObsoleteIdentifiers>();
+                core.Remove<EffectSource>();
+                core.Remove<BuildingTerraformOverride>();
+                var terraform = core.AddComponent<BuildingTerraformOverride>();
+                terraform.m_DontRaise = true;
+                terraform.m_DontLower = true;
+                terraform.m_AdditionalSmoothAreas = Array.Empty<BuildingTerraformOverride.SubLot>();
+                IndependentShaftCore = Register(core);
+            }
+            if (IndependentShaftCore == Entity.Null
+                || !_prefabs.TryGetPrefab<BuildingPrefab>(IndependentShaftCore, out var root)
+                || root == null) return;
+            foreach (int depth in IndependentDepths)
+                if (!_independentModules.ContainsKey(depth))
+                {
+                    var module = Register(MakeAccessModule(elevated, IndependentModuleName(depth),
+                        depth, track, vanilla, donor, root, 20 + (-depth / 5)));
+                    if (module != Entity.Null) _independentModules.Add(depth, module);
+                }
         }
 
         private static BuildingPrefab MakeAccessModule(BuildingPrefab source, string name,

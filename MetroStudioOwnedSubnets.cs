@@ -144,7 +144,7 @@ namespace MetroStudio
                 m_Prefab = plan.Prefab,
                 m_RandomSeed = _groupId,
             });
-            EntityManager.AddComponentData(def, plan.Owner);
+            if (plan.Owner.m_Prefab != Entity.Null) EntityManager.AddComponentData(def, plan.Owner);
             EntityManager.AddComponentData(def, plan.Course);
             if (!plan.Upgrades.Equals(default(CompositionFlags)))
                 EntityManager.AddComponentData(def, new Upgraded { m_Flags = plan.Upgrades });
@@ -152,7 +152,7 @@ namespace MetroStudio
             var a = plan.Course.m_StartPosition;
             var b = plan.Course.m_EndPosition;
             Mod.log.Info($"Metro Studio [probe] submitted owned subnet '{PrefabName(plan.Prefab)}' "
-                + $"ownerPrefab='{PrefabName(plan.Owner.m_Prefab)}' a={a.m_Position} b={b.m_Position} "
+                + $"ownerPrefab='{(plan.Owner.m_Prefab == Entity.Null ? "public walk" : PrefabName(plan.Owner.m_Prefab))}' a={a.m_Position} b={b.m_Position} "
                 + $"parentMesh={a.m_ParentMesh}/{b.m_ParentMesh} upgrades={plan.Upgrades.m_General}.");
         }
     }

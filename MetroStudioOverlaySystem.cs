@@ -215,7 +215,6 @@ namespace MetroStudio
             var lift = new float3(0, 0.8f, 0);
             foreach (var exit in BuilderState.Exits.Exits)
             {
-                if (exit.Number == 1) continue;
                 if (tool.TryGetStreetPreview(exit.Number, out var course))
                     buffer.DrawDashedLine(ExitColor, new Line3.Segment(course.Mouth + lift, course.Street + lift),
                         math.clamp(w, 0.15f, 0.45f), 0.45f, 0.25f);

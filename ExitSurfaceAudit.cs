@@ -5,6 +5,7 @@ using Game.Net;
 using PathNode = Game.Pathfind.PathNode;
 using Game.Tools;
 using Unity.Entities;
+using Unity.Collections;
 using Unity.Mathematics;
 using Sim = Game.Simulation;
 
@@ -19,6 +20,7 @@ namespace MetroStudio
             public int Group, Number, Frame;
             public CoursePos Mouth, Bottom;
             public Entity TargetStreet;
+            public bool PublicWalk;
             public NetCourse StreetCourse;
         }
 
@@ -28,7 +30,7 @@ namespace MetroStudio
             = new List<(Entity, int, int, int)>();
 
         internal void CheckMouth(Entity root, Entity exit, int group, int number, Entity prefab, NetCourse course,
-            Entity targetStreet, NetCourse streetCourse)
+            Entity targetStreet, NetCourse streetCourse, bool publicWalk)
         {
             var a = course.m_StartPosition;
             var b = course.m_EndPosition;
@@ -38,7 +40,7 @@ namespace MetroStudio
             {
                 Root = root, Exit = exit, Group = group, Number = number, Frame = frame,
                 Prefab = prefab, Mouth = first ? a : b, Bottom = first ? b : a,
-                TargetStreet = targetStreet, StreetCourse = streetCourse
+                TargetStreet = targetStreet, StreetCourse = streetCourse, PublicWalk = publicWalk
             });
             if (number == 1) _supply.Add((root, group, frame, SupplySamples));
         }
@@ -92,22 +94,31 @@ namespace MetroStudio
             // on another entrance or on a shaft leg is not sufficient.
             Entity ramp = Entity.Null, mouth = Entity.Null;
             int matches = 0;
-            if (EntityManager.HasBuffer<SubNet>(p.Root))
+            if (p.PublicWalk)
+            {
+                var query = GetEntityQuery(ComponentType.ReadOnly<MetroStationMember>(),
+                    ComponentType.ReadOnly<Edge>(), ComponentType.Exclude<Temp>(), ComponentType.Exclude<Deleted>());
+                using var edges = query.ToEntityArray(Allocator.Temp);
+                foreach (var e in edges)
+                    if (IsMember(e, p.Group) && OwnerOf(e) == Entity.Null) MatchRamp(e);
+            }
+            else if (EntityManager.HasBuffer<SubNet>(p.Root))
             {
                 var nets = EntityManager.GetBuffer<SubNet>(p.Root, true);
-                for (int i = 0; i < nets.Length; i++)
-                {
-                    var e = nets[i].m_SubNet;
-                    if (!Live(e) || !EntityManager.HasComponent<Edge>(e)
-                        || !EntityManager.HasComponent<Game.Prefabs.PrefabRef>(e)
-                        || EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(e).m_Prefab != p.Prefab) continue;
-                    var d = EntityManager.GetComponentData<Edge>(e);
-                    if (Near(d.m_Start, p.Mouth) && Near(d.m_End, p.Bottom)) mouth = d.m_Start;
-                    else if (Near(d.m_End, p.Mouth) && Near(d.m_Start, p.Bottom)) mouth = d.m_End;
-                    else continue;
-                    ramp = e;
-                    matches++;
-                }
+                for (int i = 0; i < nets.Length; i++) MatchRamp(nets[i].m_SubNet);
+            }
+
+            void MatchRamp(Entity e)
+            {
+                if (!Live(e) || !EntityManager.HasComponent<Edge>(e)
+                    || !EntityManager.HasComponent<Game.Prefabs.PrefabRef>(e)
+                    || EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(e).m_Prefab != p.Prefab) return;
+                var d = EntityManager.GetComponentData<Edge>(e);
+                if (Near(d.m_Start, p.Mouth) && Near(d.m_End, p.Bottom)) mouth = d.m_Start;
+                else if (Near(d.m_End, p.Mouth) && Near(d.m_Start, p.Bottom)) mouth = d.m_End;
+                else return;
+                ramp = e;
+                matches++;
             }
             if (matches != 1)
             {
@@ -172,7 +183,8 @@ namespace MetroStudio
                 for (int i = 0; i < links.Length; i++)
                 {
                     var edge = links[i].m_Edge;
-                    if (!Live(edge) || edge == ramp || OwnerOf(edge) != p.Root
+                    if (!Live(edge) || edge == ramp || (p.PublicWalk
+                        ? OwnerOf(edge) != Entity.Null || !IsMember(edge, p.Group) : OwnerOf(edge) != p.Root)
                         || !EntityManager.HasComponent<Edge>(edge)
                         || !EntityManager.HasComponent<Game.Prefabs.PrefabRef>(edge)
                         || EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(edge).m_Prefab != p.Prefab) continue;

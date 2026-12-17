@@ -22,11 +22,8 @@ namespace MetroStudio
         {
             if (!SharedStation || index < 0) return;
             if (index < StreetIndex) _splitPlatforms[index] = e;
-            else
-            {
-                _sharedExits[index - StreetIndex] = e;
-                if (index == StreetIndex) _splitB1Root = e;
-            }
+            else if (index < ExitEndIndex) _sharedExits[index - StreetIndex] = e;
+            if (index == StationRootIndex) _splitB1Root = e;
         }
 
         private bool HasNativeSplitOwner(Entity platform, Entity root)
@@ -66,7 +63,7 @@ namespace MetroStudio
         private bool AuditSharedExitBuildings(string phase)
         {
             bool all = true;
-            for (int i = 0; i < _expectedObjects.Count - StreetIndex; i++)
+            for (int i = 0; i < ExitEndIndex - StreetIndex; i++)
             {
                 var exit = _sharedExits[i];
                 bool present = exit != Entity.Null && EntityManager.Exists(exit)
@@ -154,6 +151,16 @@ namespace MetroStudio
         private bool AuditSplitB1AfterApply()
         {
             bool complete = AuditSharedExitBuildings("post-apply");
+            if (_shaftC2)
+            {
+                bool coreLive = _splitB1Root != Entity.Null && EntityManager.Exists(_splitB1Root)
+                    && EntityManager.HasComponent<Game.Buildings.Building>(_splitB1Root)
+                    && !EntityManager.HasComponent<Temp>(_splitB1Root)
+                    && !EntityManager.HasComponent<Deleted>(_splitB1Root);
+                complete &= coreLive;
+                Mod.log.Info($"Metro Studio [shaft core] group={_groupId} root={_splitB1Root.Index} "
+                    + $"live={coreLive} exits={ExitEndIndex - StreetIndex} platforms={StreetIndex}.");
+            }
             for (int floor = 0; floor < StreetIndex; floor++)
             {
                 var platform = _splitPlatforms[floor];

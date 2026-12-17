@@ -22,7 +22,7 @@ namespace MetroStudio
             if (Mod.Settings?.VanillaB1Probe == true) return;
             foreach (var exit in BuilderState.Exits.Exits)
             {
-                if (exit.Number == 1) continue; // the working station entrance is the control
+
                 var mouth = LocalToWorld(exit.X, exit.Z, exit.AngleDeg, 1.8f, (float)exit.GroundY, 0f);
                 if (TryStreetCourse(mouth, out _, out var sidewalk))
                     _streetPreview[exit.Number] = (mouth, sidewalk);
@@ -52,9 +52,39 @@ namespace MetroStudio
             => math.isfinite(run) && math.isfinite(rise)
                && run >= 0.75f && run <= 6f && math.abs(rise) <= run * 0.35f;
 
+        // Public courses share exact world endpoints but never a station
+        // OwnerDefinition. Unbind mesh-relative heights before submitting them.
+        private void PrepareIndependentWalk(List<OwnedStationCourse> courses)
+        {
+            var heights = new Dictionary<float3, float>();
+            for (int i = 0; i < courses.Count; i++)
+            {
+                var segment = courses[i];
+                segment.Owner = default;
+                GroundRefer(ref segment.Course.m_StartPosition);
+                GroundRefer(ref segment.Course.m_EndPosition);
+                courses[i] = segment;
+            }
+
+            void GroundRefer(ref CoursePos pos)
+            {
+                var p = pos.m_Position;
+                if (!heights.TryGetValue(p, out float relative))
+                {
+                    if (!TrySampleTerrainY(p.x, p.z, out float terrain))
+                        throw new System.InvalidOperationException("Cannot sample ground for an independent walk node.");
+                    relative = p.y - terrain;
+                    heights.Add(p, relative);
+                }
+                pos.m_Entity = Entity.Null;
+                pos.m_ParentMesh = -1;
+                pos.m_Elevation = new float2(relative);
+            }
+        }
+
         private void AppendStreetCourses(List<OwnedStationCourse> courses)
         {
-            for (int i = 1; i < _exitRamps.Count; i++)
+            for (int i = 0; i < _exitRamps.Count; i++)
             {
                 string tag = $"Metro Studio [exit course] exit={i + 1}";
                 var ramp = _exitRamps[i];
@@ -72,8 +102,8 @@ namespace MetroStudio
                     continue;
                 }
 
-                // Reuse the authored endpoint with the same position, height,
-                // parent mesh and owner. The far end is a ground dead-end for
+                // Reuse the authored endpoint exactly; all public node heights
+                // are normalized to local terrain together before Apply. The far end is for
                 // the native sidewalk LocalConnect pass, not a forced road split.
                 var mouth = rampMouth.m_Position;
                 var d = sidewalk - mouth;
