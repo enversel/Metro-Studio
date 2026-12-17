@@ -3,29 +3,47 @@
 **Subway Station Builder** — a Cities: Skylines II code mod for building
 Korean-style subway stations: up to 12 numbered exits and multi-level
 interchange stations where lines cross at different depths
-(-20/-30/-40/-50 m, plus an optional surface platform).
+(-20/-30/-40/-50 m). Metro Studio builds underground stations only.
 
-Place platforms and exits yourself; the mod computes transfer corridors
-(a vertical shaft at the geometric median of the platform centers),
-shows a 3D plan preview with validation, and builds everything as
-independent game entities on confirm.
+Place platforms and exits yourself, then check the 3D preview before building.
+An independent shaft connects the platforms underground, so passengers can
+transfer without coming back to the surface.
 
-## Status
+## Placement guide
 
-Design finalized. Skeleton, toolbar button, overlay UI, and options
-page implemented; placement logic is next.
-See [docs/DESIGN.md](docs/DESIGN.md) for the requirements and plan, and
-[docs/REFERENCE_ANALYSIS.md](docs/REFERENCE_ANALYSIS.md) for the structural
-analysis of Parking Lot Tool and Placemaker that informed it.
+- **Exits:** Where possible, place the top of the stairs within **9 m
+  horizontally** of the nearest usable sidewalk or pedestrian path, on the
+  same side of the road. This is a provisional placement recommendation, not a
+  restriction or a guarantee. Keep the approach clear of buildings and traffic
+  lanes, and avoid a steep change in height.
+- **Utilities:** On a new independent shaft, connect the low-voltage cable
+  and combined water/sewage pipe to their separate sockets. Start with a
+  straight pipe at **−10 m** and Existing Geometry snapping enabled. In-game
+  tests also supplied the station after replacing the pipe with a run laid at
+  **−30 m**. Check that the station shows actual water consumption and sewage
+  treatment. A snap preview alone does not prove the connection.
+- **Optional entrance model:** The default exit uses game assets. To use the
+  [4 m Type 1 custom entrance](docs/TYPE1_VISUAL.md), import the asset locally
+  first. The custom asset is not bundled with this repository.
 
-## Dependencies (planned)
+### 출입구 배치 안내
 
-- **Anarchy** (hard dependency) — overlapping station parts and exits must
-  pass the game's placement checks.
-Underground platforms use our own editor-baked depth assets
-(`MetroStudioPlatformLevel20/30/40/50`, shipped with this mod);
-until they exist the mod falls back to its built-in platform clones.
-No platform-asset dependency on other mods.
+가능하면 **계단 입구 끝을 같은 쪽 인도나 보행로에서 수평 9m 이내**에
+놓아 주세요. 9m는 테스트를 바탕으로 한 임시 권장 거리이며, 건설을
+막는 제한이나 시민 통행을 보장하는 거리는 아닙니다. 중간에 건물이나
+차도가 가로막지 않는지도 확인해 주세요.
+
+## Status and dependencies
+
+Use **Anarchy** for overlapping placement where the base game would reject
+station parts. The previously verified independent-shaft layout supports
+street access and underground transfers. The current utility test verified
+full power, fresh water, and sewage service on a core with no road connection.
+Simultaneous use of all four exits in the latest layout and rendering with the
+optional Type 1 asset still need to be checked in-game.
+
+See [the field validation notes](docs/FIELD-VALIDATION-0fdfb75.md) for the
+tested cases and [the design notes](docs/DESIGN.md) for the original plan.
 
 ## License
 
@@ -60,8 +78,8 @@ After pulling new commits, always rebuild in this exact order
 (run `npm install` again only when `UI/package.json` changed):
 
 ```powershell
-git pull
-dotnet build
+git pull --ff-only origin main
+dotnet build -t:Rebuild
 cd UI
 npm run build
 cd ..

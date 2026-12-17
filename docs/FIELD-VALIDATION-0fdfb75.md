@@ -69,3 +69,19 @@ this test. Verify the `[station links] test-2` startup message first.
   save/reload persistence and loss of supply when the test branch is cut.
   If it fails, keep the `[water targeting]`, `[water port]`, `[direct intake]`
   and `[direct supply]` lines from startup through the placement.
+
+### Test 2 field result
+
+- A new core without a road connection received full electricity and 800/800
+  for both fresh water and sewage. The −10 m run was removed: physical
+  attachment disappeared and both flows dropped to zero. The replacement run
+  laid at −30 m restored both flows to 800/800. The core socket stayed at −10 m.
+- The internal audit reported four exit paths. Exits 1, 2 and 3 were used.
+  Perpendicular exit 2 received a live 5.43 m sidewalk connector after moving
+  closer. Exit 4 worked in test 1 with a 7.93 m connector, but the farther
+  placement in test 2 produced no surface connector. This does not establish
+  a three-exit limit. For a controlled follow-up, hold exits 1–3 fixed and return
+  only exit 4 to its earlier working position.
+- **9 m** is provisional user guidance measured from the stair mouth to a
+  usable pedestrian route. It is not the engine's free-walking limit. The
+  connector's existing conditional 10 m search is unchanged.
