@@ -35,22 +35,24 @@ namespace MetroStudio
         private bool TryStreetCourse(float3 mouth, out Entity street, out float3 sidewalk)
         {
             _snap ??= new RoadSnap(EntityManager, World);
-            if (!_snap.TryFindPublicWalk(mouth, out street, out sidewalk)) return false;
-            if (!FitsStreetCourse(math.distance(mouth.xz, sidewalk.xz), sidewalk.y - mouth.y))
+            return _snap.TryFindPublicWalk(mouth, out street, out sidewalk, ClearApproach);
+        }
+
+        private bool ClearApproach(float3 mouth, float3 sidewalk)
+        {
+            float run = math.distance(mouth.xz, sidewalk.xz);
+            if (!Core.SurfaceLinkPolicy.FitsCourse(run, sidewalk.y - mouth.y))
                 return false;
             // Avoid jumping across a ditch or into a retaining wall.
-            for (int i = 0; i <= 4; i++)
+            int steps = math.max(4, (int)math.ceil(run));
+            for (int i = 0; i <= steps; i++)
             {
-                var p = math.lerp(mouth, sidewalk, i * 0.25f);
-                if (!TrySampleTerrainY(p.x, p.z, out var ground) || math.abs(p.y - ground) > 0.65f)
+                var p = math.lerp(mouth, sidewalk, (float)i / steps);
+                if (!TrySampleTerrainY(p.x, p.z, out var ground) || !math.isfinite(ground) || math.abs(p.y - ground) > 0.65f)
                     return false;
             }
             return true;
         }
-
-        private static bool FitsStreetCourse(float run, float rise)
-            => math.isfinite(run) && math.isfinite(rise)
-               && run >= 0.75f && run <= 6f && math.abs(rise) <= run * 0.35f;
 
         // Public courses share exact world endpoints but never a station
         // OwnerDefinition. Unbind mesh-relative heights before submitting them.

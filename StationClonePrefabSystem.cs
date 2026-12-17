@@ -517,7 +517,7 @@ namespace MetroStudio
         }
 
         /// <summary>Entrance only: no track, no stops, no station.</summary>
-        private static BuildingPrefab MakeExitClone(BuildingPrefab source, bool stationRoot = false)
+        private BuildingPrefab MakeExitClone(BuildingPrefab source, bool stationRoot = false)
         {
             var clone = (BuildingPrefab)source.Clone(stationRoot ? AccessB1RootName : ExitPrefabName);
             PruneSubObjects(clone, keep: info =>
@@ -533,6 +533,7 @@ namespace MetroStudio
             clone.Remove<ObsoleteIdentifiers>();
             clone.Remove<EffectSource>();
             if (stationRoot) return clone;
+            ApplyTypeOneVisual(clone);
             // The platform carries cost/upkeep; exits are free parts
             // of the same station.
             if (clone.TryGet<PlaceableObject>(out var placeable))

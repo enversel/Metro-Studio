@@ -114,11 +114,47 @@ namespace MetroStudio
                     || !EntityManager.HasComponent<Game.Prefabs.PrefabRef>(e)
                     || EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(e).m_Prefab != p.Prefab) return;
                 var d = EntityManager.GetComponentData<Edge>(e);
-                if (Near(d.m_Start, p.Mouth) && Near(d.m_End, p.Bottom)) mouth = d.m_Start;
-                else if (Near(d.m_End, p.Mouth) && Near(d.m_Start, p.Bottom)) mouth = d.m_End;
+                if (Near(d.m_Start, p.Mouth) && LeadsToBottom(e, d.m_End)) mouth = d.m_Start;
+                else if (Near(d.m_End, p.Mouth) && LeadsToBottom(e, d.m_Start)) mouth = d.m_End;
                 else return;
                 ramp = e;
                 matches++;
+            }
+            // A native split can turn a single submitted ramp into a chain.
+            // Trace only an unambiguous, ownerless, same-prefab station chain.
+            // Never infer a join merely because another path comes close.
+            bool LeadsToBottom(Entity previous, Entity node)
+            {
+                if (Near(node, p.Bottom)) return true;
+                if (!p.PublicWalk) return false;
+                for (int hop = 0; hop < 8; hop++)
+                {
+                    if (!Live(node) || !EntityManager.HasBuffer<ConnectedEdge>(node)) return false;
+                    var links = EntityManager.GetBuffer<ConnectedEdge>(node, true);
+                    Entity next = Entity.Null, dest = Entity.Null;
+                    for (int j = 0; j < links.Length; j++)
+                    {
+                        var e = links[j].m_Edge;
+                        if (e == previous || !Live(e) || !IsMember(e, p.Group)
+                            || OwnerOf(e) != Entity.Null || !EntityManager.HasComponent<Edge>(e)
+                            || !EntityManager.HasComponent<Game.Prefabs.PrefabRef>(e)
+                            || EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(e).m_Prefab != p.Prefab) continue;
+                        var d = EntityManager.GetComponentData<Edge>(e);
+                        if (d.m_Start != node && d.m_End != node) continue;
+                        if (next != Entity.Null) return false;
+                        next = e;
+                        dest = d.m_Start == node ? d.m_End : d.m_Start;
+                    }
+                    if (next == Entity.Null || !Live(dest) || !EntityManager.HasComponent<Node>(dest)) return false;
+                    if (Near(dest, p.Bottom)) return true;
+                    if (!EntityManager.HasComponent<Node>(node) ||
+                        math.distancesq(EntityManager.GetComponentData<Node>(dest).m_Position, p.Bottom.m_Position)
+                        >= math.distancesq(EntityManager.GetComponentData<Node>(node).m_Position, p.Bottom.m_Position))
+                        return false;
+                    previous = next;
+                    node = dest;
+                }
+                return false;
             }
             if (matches != 1)
             {

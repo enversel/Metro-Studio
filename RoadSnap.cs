@@ -30,11 +30,13 @@ namespace MetroStudio
     {
         private readonly EntityManager _em;
         private readonly global::Game.Net.SearchSystem _netSearch;
+        private readonly Game.Objects.SearchSystem _objects;
         private readonly HashSet<Entity> _seen = new HashSet<Entity>();
 
         public RoadSnap(EntityManager em, World world)
         {
             _em = em;
+            _objects = world.GetOrCreateSystemManaged<Game.Objects.SearchSystem>();
             _netSearch = world.GetOrCreateSystemManaged<global::Game.Net.SearchSystem>();
         }
 
@@ -154,12 +156,13 @@ namespace MetroStudio
 
         // Read only: observe a public sidewalk/path close to the actual stair
         // mouth. Do not snap the building or split the road to make this link.
-        internal bool TryFindPublicWalk(float3 mouth, out Entity street, out float3 point)
+        internal bool TryFindPublicWalk(float3 mouth, out Entity street, out float3 point,
+            Func<float3, float3, bool> acceptCourse = null)
         {
-            const float radius = 6f;
+            float radius = acceptCourse == null ? 6f : Core.SurfaceLinkPolicy.CourseRadius;
             street = Entity.Null;
             point = default;
-            float best = radius * radius;
+            float best = float.PositiveInfinity;
             var tree = _netSearch.GetNetSearchTree(true, out var deps);
             deps.Complete();
             using var results = new NativeList<Entity>(16, Allocator.Temp);
@@ -192,29 +195,83 @@ namespace MetroStudio
                     if ((flags & excluded) != 0 || (flags & PedestrianLaneFlags.AllowMiddle) == 0) continue;
                     var curve = _em.GetComponentData<Curve>(lane).m_Bezier;
                     MathUtils.Distance(curve.xz, mouth.xz, out float t);
-                    var candidate = MathUtils.Position(curve, t);
-                    if (!math.all(math.isfinite(candidate))
-                        || !Core.SurfaceLinkPolicy.Fits(math.distance(mouth.xz, candidate.xz), candidate.y - mouth.y))
-                        continue;
-                    float distance = math.distancesq(mouth, candidate);
-                    if (distance >= best) continue;
-
-                    if (road)
+                    // The closest point can be almost coincident, too steep or
+                    // blocked. Also project two probes along this very same lane;
+                    // never move the visible exit or submit a zero-length spur.
+                    var along = math.normalizesafe(MathUtils.Tangent(curve, t).xz);
+                    for (int k = 0; k < (acceptCourse == null ? 1 : 3); k++)
                     {
-                        MathUtils.Distance(centre.xz, candidate.xz, out var roadT);
-                        var crossSection = MathUtils.Position(centre, roadT).xz;
-                        var tangent = math.normalizesafe(MathUtils.Tangent(centre, roadT).xz);
-                        var normal = new float2(-tangent.y, tangent.x);
-                        float side = math.dot(candidate.xz - crossSection, normal);
-                        float mouthSide = math.dot(mouth.xz - crossSection, normal);
-                        if (!Core.SurfaceLinkPolicy.SameRoadSide(side, mouthSide)) continue;
+                        float u = t;
+                        if (k != 0)
+                            MathUtils.Distance(curve.xz, mouth.xz + along * (k == 1 ? 2f : -2f), out u);
+                        var candidate = MathUtils.Position(curve, u);
+                        if (!math.all(math.isfinite(candidate))) continue;
+                        float distance = math.distancesq(mouth, candidate);
+                        if (distance >= best) continue;
+                        if (acceptCourse == null)
+                        {
+                            if (!Core.SurfaceLinkPolicy.Fits(math.distance(mouth.xz, candidate.xz),
+                                candidate.y - mouth.y)) continue;
+                        }
+                        else if (!acceptCourse(mouth, candidate)) continue;
+
+                        if (road)
+                        {
+                            MathUtils.Distance(centre.xz, candidate.xz, out var roadT);
+                            var crossSection = MathUtils.Position(centre, roadT).xz;
+                            var tangent = math.normalizesafe(MathUtils.Tangent(centre, roadT).xz);
+                            var normal = new float2(-tangent.y, tangent.x);
+                            float side = math.dot(candidate.xz - crossSection, normal);
+                            float mouthSide = math.dot(mouth.xz - crossSection, normal);
+                            if (!Core.SurfaceLinkPolicy.SameRoadSide(side, mouthSide)) continue;
+                        }
+                        if (acceptCourse != null && !ClearSurface(mouth, candidate, results)) continue;
+                        street = edge;
+                        point = candidate;
+                        best = distance;
                     }
-                    street = edge;
-                    point = candidate;
-                    best = distance;
                 }
             }
             return street != Entity.Null;
+        }
+
+        // Conservative additional guard for extended links, including Anarchy.
+        // Reject overlapping building bounds and any intervening car lane.
+        private bool ClearSurface(float3 a, float3 b, NativeList<Entity> nearby)
+        {
+            for (int i = 0; i < nearby.Length; i++)
+            {
+                var edge = nearby[i];
+                if (!_em.HasComponent<Road>(edge) || !_em.HasBuffer<Game.Net.SubLane>(edge)
+                    || _em.HasComponent<Temp>(edge) || _em.HasComponent<Deleted>(edge) || IsTunnel(edge)) continue;
+                var lanes = _em.GetBuffer<Game.Net.SubLane>(edge, true);
+                for (int j = 0; j < lanes.Length; j++)
+                {
+                    var lane = lanes[j].m_SubLane;
+                    if (!_em.HasComponent<Game.Net.CarLane>(lane) || !_em.HasComponent<Curve>(lane)) continue;
+                    var path = _em.GetComponentData<Curve>(lane).m_Bezier;
+                    for (int sample = 0; sample <= 12; sample++)
+                    {
+                        var p = math.lerp(a, b, sample / 12f);
+                        if (MathUtils.Distance(path.xz, p.xz, out var t) < 1.25f
+                            && math.abs(MathUtils.Position(path, t).y - p.y) < 2f) return false;
+                    }
+                }
+            }
+            if (math.distancesq(a.xz, b.xz) <= 36f) return true;
+            using var hits = new NativeList<Entity>(8, Allocator.Temp);
+            var tree = _objects.GetStaticSearchTree(true, out var deps);
+            deps.Complete();
+            var query = new EntityIterator
+            {
+                Bounds = new Bounds2(math.min(a.xz, b.xz) - 0.5f, math.max(a.xz, b.xz) + 0.5f),
+                Results = hits
+            };
+            tree.Iterate(ref query);
+            for (int i = 0; i < hits.Length; i++)
+                if (_em.HasComponent<Building>(hits[i]) && !_em.HasComponent<Deleted>(hits[i])
+                    && !_em.HasComponent<Temp>(hits[i])) return false;
+            return true;
         }
 
         private bool IsTunnel(Entity edge)

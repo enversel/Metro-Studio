@@ -18,7 +18,7 @@ namespace MetroStudio
     public sealed partial class DirectWaterRegistrationSystem : GameSystemBase
     {
         private readonly List<Entity> _verify = new List<Entity>();
-        private readonly Dictionary<Entity, Entity> _attempted = new Dictionary<Entity, Entity>();
+        private readonly Dictionary<Entity, int> _attempts = new Dictionary<Entity, int>();
         private readonly Dictionary<Entity, Entity> _seenPipe = new Dictionary<Entity, Entity>();
         private EntityQuery _stationCores;
         private PrefabSystem _prefabs;
@@ -63,9 +63,9 @@ namespace MetroStudio
                 {
                     Mod.log.Info($"Metro Studio [direct intake] owned pipe socket root={root.Index} port={port.Index} livePipe={pipe.Index}");
                     _seenPipe[root] = pipe;
+                    _attempts.Remove(root);
                 }
-                if (pipe == Entity.Null) _attempted.Remove(root);
-                else TryRegister(root, port, pipe);
+                if (pipe != Entity.Null) TryRegister(root, port, pipe);
             }
         }
 
@@ -115,18 +115,21 @@ namespace MetroStudio
                 // Only enroll an ordinary consumer that has no existing flow handle.
                 if (edge != Entity.Null) return;
             }
-            if (_attempted.TryGetValue(root, out var lastPipe) && lastPipe == pipe) return;
+            // A newly snapped pipe can precede its native graph by one
+            // modification barrier. Allow two retries on subsequent surveys.
+            _attempts.TryGetValue(root, out int attempts);
+            if (attempts >= 3) return;
             bool owned = false;
             foreach (var subnet in EntityManager.GetBuffer<Game.Net.SubNet>(root, true))
                 owned |= subnet.m_SubNet == port;
             if (!owned) return;
 
-            _attempted[root] = pipe;
+            _attempts[root] = attempts + 1;
             if (!EntityManager.HasComponent<WaterPipeBuildingConnection>(root))
                 EntityManager.AddComponentData(root, default(WaterPipeBuildingConnection));
             if (!EntityManager.HasComponent<Updated>(root)) EntityManager.AddComponent<Updated>(root);
             _verify.Add(root);
-            Mod.log.Info($"Metro Studio [direct intake] enqueue native water registration root={root.Index} port={port.Index} livePipe={pipe.Index}");
+            Mod.log.Info($"Metro Studio [direct intake] enqueue native water registration attempt={attempts + 1} root={root.Index} port={port.Index} livePipe={pipe.Index}");
         }
 
         private void InitializeDemandCapacity(Entity root, Entity edge)
@@ -165,7 +168,7 @@ namespace MetroStudio
                         edge = Entity.Null;
                     }
                 }
-                if (edge != Entity.Null && _attempted.TryGetValue(root, out var pipe) && Live(pipe))
+                if (edge != Entity.Null && _seenPipe.TryGetValue(root, out var pipe) && Live(pipe))
                     InitializeDemandCapacity(root, edge);
                 Mod.log.Info($"Metro Studio [direct intake] water registration root={root.Index} consumerEdge={edge.Index}");
             }

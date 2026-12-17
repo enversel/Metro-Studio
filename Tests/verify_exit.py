@@ -64,6 +64,14 @@ class Fixture {
             Check(bottom.m_Elevation == new float2(-6.3f + dy));
         }
         Check(SurfaceLinkPolicy.Fits(0, 0));
+        Check(!SurfaceLinkPolicy.FitsCourse(0.1f, 0));
+        Check(SurfaceLinkPolicy.FitsCourse(2f, 0.2f));
+        Check(SurfaceLinkPolicy.FitsCourse(8f, 1.25f));
+        Check(SurfaceLinkPolicy.FitsCourse(10f, -1.25f));
+        Check(!SurfaceLinkPolicy.FitsCourse(10.01f, 0));
+        Check(!SurfaceLinkPolicy.FitsCourse(2f, 0.71f));
+        Check(!SurfaceLinkPolicy.FitsCourse(8f, 1.26f));
+        Check(!SurfaceLinkPolicy.FitsCourse(float.NaN, 0));
         Check(SurfaceLinkPolicy.Fits(6, -1.25f));
         Check(!SurfaceLinkPolicy.Fits(6.1f, 0));
         Check(!SurfaceLinkPolicy.Fits(3, 4.8961f));
