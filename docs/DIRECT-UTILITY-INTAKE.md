@@ -2,7 +2,7 @@
 
 **Experimental: a tap is required for every new independent shaft on this
 branch.** There is no extra Options switch. At startup the log must say
-that the direct intake gate is r3; the step-4 UI also checks this revision.
+that the direct intake gate is r4; the step-4 UI also checks this revision.
 This branch has
 no service-road experiment, AP dependency, or changes to old station layouts.
 The intake is a connection to an existing road junction/end, not a separate
@@ -46,14 +46,15 @@ cannot be kept buried within that bound before initial construction. The station
 The second pass requires both new utility edges to bind to the selected node
 and the core's respective owned utility port; it refuses deletions or road
 edge topology changes. A rejected utility preview leaves the station intact.
-The short approach can join the existing ground-level road node; the remaining
-run must be under the sampled terrain. Native validation still decides
+The short approaches can join the existing road node and the engine's
+actual owned core port; the middle of the run must be under the sampled terrain. Native validation still decides
 whether the game accepts the course. A visible line is not proof of supply.
 
 Consumer-only water buildings were not independently discovered by the
 public older engine's building graph. After a real pipe reaches an owned
 core water port, a scoped enrollment requests the native graph to make the
-consumer edge. An unchanged empty enrollment is removed before dispatch.
+consumer edge. Existing direct-intake saves are included when a native
+pipe is genuinely snapped to that owned port, even if placed by hand. An unchanged empty enrollment is removed before dispatch.
 Metro Studio never creates fake supply edges or writes consumption results.
 No terrain mesh, road class or zoning is changed on behalf of the intake.
 Automatic cleanup of free utility lines upon station demolition is not yet

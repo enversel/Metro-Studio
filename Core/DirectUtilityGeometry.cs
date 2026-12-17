@@ -14,11 +14,27 @@ namespace MetroStudio.Core
 
         // A road node can legitimately sit above its terrain sample. Permit
         // only that measured difference, tapering it over the road-side collar.
-        internal static float RequiredCover(float t, float fromTap, float tapRise)
+        internal static bool NearCorePort(float horizontalDeltaSquared) => horizontalDeltaSquared <= 8f * 8f;
+
+        internal static bool SafeCorePortCover(float cover) => cover >= -1f;
+
+        internal static float RequiredCover(float t, float fromTap, float tapRise,
+            float fromCorePort = float.MaxValue, float corePortCover = 2f)
         {
-            if (t >= 0.30f) return 2f;
-            float fraction = System.Math.Max(0f, 1f - fromTap / EndCollar);
-            return -0.05f - fraction * System.Math.Max(0f, System.Math.Min(2f, tapRise));
+            float required = 2f;
+            if (t < 0.30f)
+            {
+                float fraction = System.Math.Max(0f, 1f - fromTap / EndCollar);
+                required = -0.05f - fraction * System.Math.Max(0f, System.Math.Min(2f, tapRise));
+            }
+            // Permit a shallow native core socket only in the final 6 m.
+            // The middle of the run still needs the full cover.
+            if (fromCorePort < EndCollar && corePortCover < 2f)
+            {
+                float fraction = fromCorePort / EndCollar;
+                required = System.Math.Min(required, corePortCover + (2f - corePortCover) * fraction);
+            }
+            return required;
         }
 
         // Matching Y changes to both inner Bezier controls affect Y(t) by

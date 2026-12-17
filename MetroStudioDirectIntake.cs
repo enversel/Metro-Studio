@@ -26,7 +26,7 @@ namespace MetroStudio
         private Entity _electricCable, _combinedPipe, _powerMarker, _pipeMarker;
         private Entity _powerPort, _pipePort;
 
-        internal const string IntakeGateRevision = "r3";
+        internal const string IntakeGateRevision = "r4";
         internal static bool RequiresIntake => DirectUtilityGeometry.RequiresTap(
             Mod.Settings?.VanillaB1Probe == true, IsSplitB1Layout());
         internal bool PickingIntake => RequiresIntake && BuilderState.Phase == MetroStudioUISystem.PhaseConfirm;
@@ -263,27 +263,42 @@ namespace MetroStudio
             }
         }
 
-        private Entity FindCorePort(Entity prefab, float3 position)
+        private Entity FindCorePort(Entity expectedPrefab, float3 position, bool power)
         {
             if (!DirectLive(_splitB1Root) || !EntityManager.HasBuffer<Game.Net.SubNet>(_splitB1Root))
                 return Entity.Null;
+            Entity match = Entity.Null;
             foreach (var subnet in EntityManager.GetBuffer<Game.Net.SubNet>(_splitB1Root, true))
             {
                 var node = subnet.m_SubNet;
-                if (DirectLive(node) && EntityManager.HasComponent<Node>(node)
-                    && EntityManager.HasComponent<PrefabRef>(node)
-                    && EntityManager.GetComponentData<PrefabRef>(node).m_Prefab == prefab
-                    && math.distancesq(EntityManager.GetComponentData<Node>(node).m_Position, position) < 1.5f * 1.5f)
-                    return node;
+                if (!DirectLive(node) || !EntityManager.HasComponent<Node>(node)
+                    || !EntityManager.HasComponent<PrefabRef>(node)
+                    || (EntityManager.HasComponent<Owner>(node)
+                        && EntityManager.GetComponentData<Owner>(node).m_Owner != _splitB1Root))
+                    continue;
+                var prefab = EntityManager.GetComponentData<PrefabRef>(node).m_Prefab;
+                if (!(power ? LowVoltage(prefab) : CombinedWater(prefab))) continue;
+                var live = EntityManager.GetComponentData<Node>(node).m_Position;
+                Mod.log.Info($"{DirectTag} live port kind={(power ? "power" : "pipe")} node={node.Index} prefab='{PrefabName(prefab)}' authoredPrefab={prefab == expectedPrefab} planned={position} live={live}");
+                // The engine is allowed to normalize the height or choose a
+                // compatible node prefab. The owner's unique working port
+                // is authoritative; never grab a nearby unowned city node.
+                if (!DirectUtilityGeometry.NearCorePort(math.distancesq(live.xz, position.xz))) continue;
+                if (match != Entity.Null && match != node)
+                {
+                    Mod.log.Warn($"{DirectTag} ambiguous {(power ? "power" : "pipe")} core ports: {match.Index}/{node.Index}");
+                    return Entity.Null;
+                }
+                match = node;
             }
-            return Entity.Null;
+            return match;
         }
 
         private bool TryStartDirectCourses(int members)
         {
             var core = _expectedObjects[StationRootIndex].Origin;
-            _powerPort = FindCorePort(_powerMarker, PortPosition(core, true));
-            _pipePort = FindCorePort(_pipeMarker, PortPosition(core, false));
+            _powerPort = FindCorePort(_powerMarker, PortPosition(core, true), true);
+            _pipePort = FindCorePort(_pipeMarker, PortPosition(core, false), false);
             if (!ValidTap(_utilityTap, _tapHost) || !DirectLive(_powerPort) || !DirectLive(_pipePort)
                 || !MakeDirectCourse(_electricCable, _powerPort, out var power)
                 || !MakeDirectCourse(_combinedPipe, _pipePort, out var pipe))
@@ -331,8 +346,15 @@ namespace MetroStudio
             var control2 = math.lerp(a, b, 0.63f);
             control1.y = control2.y = math.min(a.y - 5f, b.y);
             c = new Bezier4x3(a, control1, control2, b);
-            if (!TrySampleTerrainY(a.x, a.z, out var tapGround)) return false;
+            if (!TrySampleTerrainY(a.x, a.z, out var tapGround)
+                || !TrySampleTerrainY(b.x, b.z, out var portGround)) return false;
             float tapRise = a.y - tapGround;
+            float portCover = portGround - b.y;
+            if (!DirectUtilityGeometry.SafeCorePortCover(portCover))
+            {
+                Mod.log.Warn($"{DirectTag} {label} live port is too high: cover={portCover:F2}m");
+                return false;
+            }
             int steps = math.max(16, (int)math.ceil(math.distance(a.xz, b.xz)));
             var groundSamples = new float[steps + 1];
             float drop = 0f;
@@ -342,7 +364,8 @@ namespace MetroStudio
                 var p = MathUtils.Position(c, t);
                 if (!TrySampleTerrainY(p.x, p.z, out groundSamples[i])) return false;
                 float cover = groundSamples[i] - p.y;
-                float required = DirectUtilityGeometry.RequiredCover(t, math.distance(p.xz, a.xz), tapRise);
+                float required = DirectUtilityGeometry.RequiredCover(t, math.distance(p.xz, a.xz), tapRise,
+                    math.distance(p.xz, b.xz), portCover);
                 float correction = DirectUtilityGeometry.RequiredControlDrop(t, required - cover);
                 if (correction > DirectUtilityGeometry.MaxControlDrop)
                 {
@@ -360,10 +383,11 @@ namespace MetroStudio
             {
                 float t = (float)i / steps;
                 var p = MathUtils.Position(c, t);
-                float required = DirectUtilityGeometry.RequiredCover(t, math.distance(p.xz, a.xz), tapRise);
+                float required = DirectUtilityGeometry.RequiredCover(t, math.distance(p.xz, a.xz), tapRise,
+                    math.distance(p.xz, b.xz), portCover);
                 if (groundSamples[i] - p.y < required - 0.001f) return false;
             }
-            Mod.log.Info($"{DirectTag} {label} clearance accepted controlDrop={drop:F2}m tapRise={tapRise:F2}m");
+            Mod.log.Info($"{DirectTag} {label} clearance accepted controlDrop={drop:F2}m tapRise={tapRise:F2}m livePortCover={portCover:F2}m");
             return true;
         }
 

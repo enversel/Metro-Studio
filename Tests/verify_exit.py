@@ -82,6 +82,12 @@ class Fixture {
         Check(DirectUtilityGeometry.FitsReach(180f));
         Check(!DirectUtilityGeometry.FitsReach(180.01f));
         Check(!DirectUtilityGeometry.FitsReach(float.NaN));
+        Check(DirectUtilityGeometry.NearCorePort(63.9f));
+        Check(!DirectUtilityGeometry.NearCorePort(64.1f));
+        Check(!DirectUtilityGeometry.SafeCorePortCover(-1.1f));
+        Check(DirectUtilityGeometry.RequiredCover(1f, 120f, 0f, 0f, 0f) == 0f);
+        Check(DirectUtilityGeometry.RequiredCover(0.97f, 117f, 0f, 3f, 0f) == 1f);
+        Check(DirectUtilityGeometry.RequiredCover(0.90f, 108f, 0f, 12f, 0f) == 2f);
         Check(DirectUtilityGeometry.RequiredCover(0.1f, 2f, 0.5f) < -0.3f);
         Check(DirectUtilityGeometry.RequiredCover(0.15f, 8f, 0.5f) == -0.05f);
         Check(DirectUtilityGeometry.RequiredCover(0.5f, 50f, 0.5f) == 2f);

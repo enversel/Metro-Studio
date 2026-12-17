@@ -101,7 +101,7 @@ export const MetroStudioPanel = () => {
   const buildStatus = useValue(buildStatus$);
   const intake = useValue(intakeStatus$);
   const intakeRevision = useValue(intakeGateRevision$);
-  const intakeMismatch = (underground > 1 || exits > 1) && intakeRevision !== "r3";
+  const intakeMismatch = (underground > 1 || exits > 1) && intakeRevision !== "r4";
   const canConfirmBuild = !intakeMismatch && (!intake || intake === "picked")
     && !["building", "done", "probeDone", "partial"].includes(buildStatus);
   const walkDiag = useValue(walkDiag$);
