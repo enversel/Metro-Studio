@@ -58,8 +58,13 @@ namespace MetroStudio
             Add(pipeMarker, false);
             void Add(Entity marker, bool power)
             {
-                var p = origin + (power ? new float3(-1.5f, -6f, 0f) : new float3(1.5f, -8f, 0f));
+                const float waterDepth = -10f;
+                var p = origin + (power ? new float3(-1.5f, -6f, 0f) : new float3(1.5f, waterDepth, 0f));
                 var a = CourseEnd(p, new float3(0f, 0f, 1f), 0f, CoursePosFlags.IsFirst | CoursePosFlags.IsLast);
+                // The native course carries depth separately from each endpoint.
+                // Leaving this at 0 made the single-point marker eligible for
+                // surface fitting. Keep the power marker's proven path unchanged.
+                if (!power) a.m_Flags |= CoursePosFlags.FreeHeight;
                 var b = a;
                 b.m_CourseDelta = 1f;
                 a.m_Elevation = b.m_Elevation = new float2(p.y - origin.y);
@@ -68,7 +73,8 @@ namespace MetroStudio
                     Prefab = marker, Owner = owner,
                     Course = new NetCourse
                     {
-                        m_FixedIndex = -1, m_Curve = new Bezier4x3(p, p, p, p),
+                        m_FixedIndex = -1, m_Elevation = power ? float2.zero : new float2(waterDepth),
+                        m_Curve = new Bezier4x3(p, p, p, p),
                         m_StartPosition = a, m_EndPosition = b,
                     }
                 });

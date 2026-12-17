@@ -45,3 +45,27 @@ actual fresh and sewage flow. No lines are built on your behalf.
 - [Archived engine reference](https://github.com/bworthy89/roadmod/tree/5b49a4fc0c572f2b5133df83083ebb4afe2f76a6/New%20folder): the older placement tool treats marker hit testing, network-layer compatibility, and simulation graph hookup as separate steps. Its pedestrian-island warnings are based on the game's pathfind elements, not a simple yes/no check for passengers at the station. This is historical reference, not an official current SDK contract.
 
 No reference-mod or archived engine source is bundled with these changes. Passing the portable tests is not a substitute for a build with the current game SDK or for live passenger and supply checks.
+
+## Test 2: water-only follow-up
+
+Test 1 confirmed full electrical supply and pedestrian access via exits 1, 3
+and 4 (exit 4's explicit link ran 7.93 m). Exit 2 is deferred. The user tried
+the straight large combined pipe and saw a snap, but the log showed no water
+snap offer, no live pipe at the core and no consumer edge.
+
+Test 2 matches actual buried pipeline capabilities instead of an English asset
+name and authors the new water socket at 10 m below terrain. Existing sockets
+are not moved. To exercise the depth change, build a **new** independent shaft
+in a copy of the save, then connect a straight large combined pipe at −10 m
+from a confirmed working water and sewage main to the water socket. Use
+Existing Geometry snap. Do not change the exit layout or the power setup for
+this test. Verify the `[station links] test-2` startup message first.
+
+- `[water port] physicalPipe` nonzero means a native pipeline edge actually
+  touches the owned socket. `[utility snap] offered` is only a preview.
+- `[direct intake] livePipe` and `[direct supply] pipeEdge` nonzero mean the
+  network and station consumer have been enrolled.
+- Success is sustained `fresh=800/800 sewage=800/800` with `road=0`, then
+  save/reload persistence and loss of supply when the test branch is cut.
+  If it fails, keep the `[water targeting]`, `[water port]`, `[direct intake]`
+  and `[direct supply]` lines from startup through the placement.

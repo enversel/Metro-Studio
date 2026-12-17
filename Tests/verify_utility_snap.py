@@ -39,6 +39,7 @@ namespace Unity.Entities {
   Dictionary<(Entity,Type), object> db=new();
   public void Add<T>(int id,T t)=>db[(new(id),typeof(T))]=t;
   public bool Exists(Entity e)=>e.Index>0;
+  public void Remove<T>(int id)=>db.Remove((new(id),typeof(T)));
   public bool HasComponent<T>(Entity e)=>db.ContainsKey((e,typeof(T)));
   public bool HasBuffer<T>(Entity e)=>HasComponent<T[]>(e);
   public T GetComponentData<T>(Entity e)=>(T)db[(e,typeof(T))];
@@ -71,6 +72,7 @@ namespace Game.Common {
  public class RaycastSystem {public RaycastResult[] data=new RaycastResult[1]; public RaycastResult[] GetResult(object key)=>data;}
 }
 namespace Game.Net {
+ [Flags] public enum GeometryFlags { None=0, Marker=1 }
  public record struct SubNet(Entity m_SubNet);
  public record struct Node(float3 m_Position);
  public struct ConnectedEdge{}
@@ -78,7 +80,10 @@ namespace Game.Net {
 }
 namespace Game.Prefabs {
  public struct RoadData{} public record struct PrefabRef(Entity m_Prefab); public record struct NetData(int m_ConnectLayers);
- public record struct PlaceableNetData(Entity m_UndergroundPrefab);
+ public record struct Range(float max);
+ public record struct PlaceableNetData(Entity m_UndergroundPrefab,Range m_ElevationRange);
+ public struct PipelineData {}
+ public record struct NetGeometryData(GeometryFlags m_Flags);
  public record struct WaterPipeConnectionData(int m_FreshCapacity,int m_SewageCapacity);
  public class ElectricityConnection {public enum Voltage {Low,High}}
  public record struct ElectricityConnectionData(int m_Capacity,ElectricityConnection.Voltage m_Voltage);
@@ -87,7 +92,10 @@ namespace Game.Prefabs {
  public class PrefabSystem {
   public Dictionary<Entity,object> assets=new();
   public bool TryGetEntity(NetPrefab n,out Entity id){id=new(2);return true;}
-  public bool TryGetPrefab<T>(Entity e,out T t){t=(T)assets[e];return true;}
+  public bool TryGetPrefab<T>(Entity e,out T t){
+   if(assets.TryGetValue(e,out var value) && value is T hit){t=hit;return true;}
+   t=default;return false;
+  }
  }
 }
 namespace Game.Input { public class InputManager {public static InputManager instance=new(); public bool controlOverWorld=true,hasInputFieldFocus;} }
@@ -123,6 +131,7 @@ namespace MetroStudio {
    m.Add(1,new[]{new SubNet(new(4))});m.Add(4,new PrefabRef(new(5)));m.Add(4,new Owner(new(1)));
    m.Add(4,Array.Empty<ConnectedEdge>());m.Add(4,new Node(new(3,-8,0)));
    m.Add(2,new NetData(1));m.Add(5,new NetData(1));m.Add(2,new WaterPipeConnectionData(1,1));m.Add(5,new WaterPipeConnectionData(1,1));
+   m.Add(2,new PipelineData());m.Add(2,new NetGeometryData(GeometryFlags.None));
    a[new(2)]=new NetPrefab("Combined Large Pipe");a[new(5)]=new NetPrefab("Small Combined Marker");m.Add(6,new Terrain());
    void Expect(bool yes,int id=6) {
     var original=new RaycastResult{m_Owner=new(id),m_Hit=new RaycastHit{m_HitEntity=new(id)}};
@@ -132,7 +141,17 @@ namespace MetroStudio {
    }
    Expect(true);Expect(false,7);
    Game.Input.InputManager.instance.hasInputFieldFocus=true;Expect(false);Game.Input.InputManager.instance.hasInputFieldFocus=false;
-   net.elevation=0;Expect(false);net.elevation=-10;
+   net.elevation=0;Expect(false);
+   m.Add(2,new PlaceableNetData(new(10),new(-1)));
+   a[new(10)]=new NetPrefab("Renamed Underground Variant");
+   m.Add(10,new PipelineData());m.Add(10,new NetGeometryData(GeometryFlags.None));
+   m.Add(10,new NetData(1));m.Add(10,new WaterPipeConnectionData(100,100));
+   Expect(true);
+   m.Add(10,new NetGeometryData(GeometryFlags.Marker));Expect(false);
+   m.Remove<PlaceableNetData>(2);net.elevation=-10;
+   World.GetOrCreateSystemManaged<ToolRaycastSystem>().netLayerMask=7;Expect(true);
+   World.GetOrCreateSystemManaged<ToolRaycastSystem>().netLayerMask=1;
+   m.Remove<ConnectedEdge[]>(4);Expect(true);m.Add(4,Array.Empty<ConnectedEdge>());
    net.actualMode=NetToolSystem.Mode.Replace;Expect(false);net.actualMode=NetToolSystem.Mode.Straight;
    net.selectedSnap=0;Expect(false);net.selectedSnap=Snap.ExistingGeometry;
    m.Add(4,new Node(new(3.01f,0,0)));Expect(false);m.Add(4,new Node(new(0,-13,0)));Expect(false);
@@ -140,6 +159,7 @@ namespace MetroStudio {
    m.Add(2,new WaterPipeConnectionData(1,0));Expect(false);m.Add(2,new WaterPipeConnectionData(1,1));
    m.Add(4,new ConnectedEdge[1]);Expect(false);m.Add(4,Array.Empty<ConnectedEdge>());
    m.Add(5,new NetData(2));Expect(false);m.Add(5,new NetData(1));
+   m.Remove<PipelineData>(2);
    a[new(2)]=new NetPrefab("Low-voltage Ground Cable");Expect(false);
    a[new(5)]=new NetPrefab("Low-voltage Marker");
    m.Add(2,new ElectricityConnectionData(1,ElectricityConnection.Voltage.High));m.Add(5,new ElectricityConnectionData(1,ElectricityConnection.Voltage.Low));Expect(false);

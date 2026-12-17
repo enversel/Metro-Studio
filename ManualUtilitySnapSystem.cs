@@ -23,6 +23,7 @@ namespace MetroStudio
         private RaycastResult _original;
         private Entity _pending, _last;
         private bool _disabled;
+        private readonly System.Collections.Generic.HashSet<string> _wetReasons = new System.Collections.Generic.HashSet<string>();
 
         protected override void OnCreate()
         {
@@ -50,29 +51,45 @@ namespace MetroStudio
         private bool Offer()
         {
             if (!(_tools.activeTool is NetToolSystem tool) || tool.actualMode != NetToolSystem.Mode.Straight
-                || tool.prefab == null || tool.elevation >= 0f || (_toolRay.typeMask & TypeMask.Net) == 0
-                || _cores.IsEmptyIgnoreFilter || !_prefabs.TryGetEntity(tool.prefab, out var asset)) return false;
+                || tool.prefab == null || _cores.IsEmptyIgnoreFilter
+                || !_prefabs.TryGetEntity(tool.prefab, out var asset)) return false;
             var input = Game.Input.InputManager.instance;
             if (input == null || !input.controlOverWorld || input.hasInputFieldFocus) return false;
-            tool.GetAvailableSnapMask(out var on, out var off);
-            if ((ToolBaseSystem.GetActualSnap(tool.selectedSnap, on, off) & Snap.ExistingGeometry) == 0) return false;
-            if (EntityManager.HasComponent<PlaceableNetData>(asset))
-            {
-                var underground = EntityManager.GetComponentData<PlaceableNetData>(asset).m_UndergroundPrefab;
-                if (underground != Entity.Null) asset = underground;
-            }
+            // The pipe UI can hold a nominal elevation of 0 while the active
+            // pipe is clamped to its prefab's underground-only range.
+            bool hasPlacement = EntityManager.HasComponent<PlaceableNetData>(asset);
+            var placement = hasPlacement ? EntityManager.GetComponentData<PlaceableNetData>(asset) : default;
+            bool underground = tool.elevation < 0f || (hasPlacement && placement.m_ElevationRange.max < 0f);
+            if (underground && placement.m_UndergroundPrefab != Entity.Null)
+                asset = placement.m_UndergroundPrefab;
             if (!Live(asset) || !EntityManager.HasComponent<NetData>(asset)
                 || EntityManager.HasComponent<RoadData>(asset)
                 || !_prefabs.TryGetPrefab<NetPrefab>(asset, out var net) || net == null) return false;
+            if (EntityManager.HasComponent<PlaceableNetData>(asset))
+                underground |= EntityManager.GetComponentData<PlaceableNetData>(asset).m_ElevationRange.max < 0f;
             bool power = net.name == "Low-voltage Ground Cable";
-            if ((!power && net.name != "Combined Large Pipe") || !Supports(asset, power)) return false;
+            // Some game versions resolve the toolbar entry to a differently
+            // named underground prefab. Select by native pipe capabilities.
+            bool wet = EntityManager.HasComponent<PipelineData>(asset) && Supports(asset, false)
+                && EntityManager.HasComponent<NetGeometryData>(asset)
+                && (EntityManager.GetComponentData<NetGeometryData>(asset).m_Flags & Game.Net.GeometryFlags.Marker) == 0;
+            if (!(power && tool.elevation < 0f && Supports(asset, true)) && !(wet && underground))
+            {
+                if (wet) TraceWet(net.name, tool.elevation, "not-buried");
+                return false;
+            }
+            tool.GetAvailableSnapMask(out var on, out var off);
+            if ((_toolRay.typeMask & TypeMask.Net) == 0
+                || (ToolBaseSystem.GetActualSnap(tool.selectedSnap, on, off) & Snap.ExistingGeometry) == 0)
+                return wet && TraceWet(net.name, tool.elevation, "existing-geometry-off");
             var results = _rays.GetResult(_toolRay);
-            if (results.Length != 1) return false;
+            if (results.Length != 1) return wet && TraceWet(net.name, tool.elevation, "no-single-ray");
             var original = results[0];
             if (original.m_Owner == Entity.Null || original.m_Owner != original.m_Hit.m_HitEntity
-                || !EntityManager.HasComponent<Game.Common.Terrain>(original.m_Owner)) return false;
+                || !EntityManager.HasComponent<Game.Common.Terrain>(original.m_Owner))
+                return wet && TraceWet(net.name, tool.elevation, "native-hit-preserved");
             var selected = EntityManager.GetComponentData<NetData>(asset);
-            if (_toolRay.netLayerMask != selected.m_ConnectLayers) return false;
+            if (power && _toolRay.netLayerMask != selected.m_ConnectLayers) return false;
             Entity match = Entity.Null;
             using var cores = _cores.ToEntityArray(Allocator.Temp);
             foreach (var root in cores)
@@ -85,8 +102,9 @@ namespace MetroStudio
                     var node = sub.m_SubNet;
                     if (!Live(node) || !EntityManager.HasComponent<Node>(node)
                         || !EntityManager.HasComponent<PrefabRef>(node)
-                        || !EntityManager.HasBuffer<ConnectedEdge>(node)
-                        || EntityManager.GetBuffer<ConnectedEdge>(node, true).Length != 0
+                        || (EntityManager.HasBuffer<ConnectedEdge>(node)
+                            ? EntityManager.GetBuffer<ConnectedEdge>(node, true).Length != 0
+                            : power)
                         || (EntityManager.HasComponent<Owner>(node)
                             && EntityManager.GetComponentData<Owner>(node).m_Owner != root)) continue;
                     var p = EntityManager.GetComponentData<Node>(node).m_Position;
@@ -102,7 +120,7 @@ namespace MetroStudio
                     match = node;
                 }
             }
-            if (match == Entity.Null) return false;
+            if (match == Entity.Null) return wet && TraceWet(net.name, tool.elevation, "no-compatible-free-port-in-reach");
             var point = EntityManager.GetComponentData<Node>(match).m_Position;
             var hit = new RaycastResult { m_Owner = match };
             hit.m_Hit.m_HitEntity = match;
@@ -136,6 +154,14 @@ namespace MetroStudio
             if (!EntityManager.HasComponent<WaterPipeConnectionData>(asset)) return false;
             var pipe = EntityManager.GetComponentData<WaterPipeConnectionData>(asset);
             return pipe.m_FreshCapacity > 0 && pipe.m_SewageCapacity > 0;
+        }
+
+        private bool TraceWet(string pipe, float depth, string reason)
+        {
+            // Each bounded outcome is reported once per session, not per frame.
+            if (_wetReasons.Add(reason))
+                Mod.log.Info($"Metro Studio [water targeting] {pipe} depth={depth:F1} result={reason}");
+            return false;
         }
 
         private bool Live(Entity e) => e != Entity.Null && EntityManager.Exists(e)

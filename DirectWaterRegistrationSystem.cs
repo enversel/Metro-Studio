@@ -20,6 +20,7 @@ namespace MetroStudio
         private readonly List<Entity> _verify = new List<Entity>();
         private readonly Dictionary<Entity, int> _attempts = new Dictionary<Entity, int>();
         private readonly Dictionary<Entity, Entity> _seenPipe = new Dictionary<Entity, Entity>();
+        private readonly Dictionary<Entity, Entity> _seenPhysical = new Dictionary<Entity, Entity>();
         private EntityQuery _stationCores;
         private PrefabSystem _prefabs;
         private int _nextSurvey;
@@ -58,7 +59,13 @@ namespace MetroStudio
                 if (ambiguous || port == Entity.Null) continue;
                 if (!EntityManager.HasComponent<MetroDirectIntakeCore>(root))
                     EntityManager.AddComponent<MetroDirectIntakeCore>(root);
-                var pipe = ConnectedPipe(port);
+                var pipe = ConnectedPipe(port, out var physical);
+                if (!_seenPhysical.TryGetValue(root, out var previousPhysical) || previousPhysical != physical)
+                {
+                    var pos = EntityManager.GetComponentData<Node>(port).m_Position;
+                    Mod.log.Info($"Metro Studio [water port] root={root.Index} port={port.Index} pos={pos} physicalPipe={physical.Index}");
+                    _seenPhysical[root] = physical;
+                }
                 if (!_seenPipe.TryGetValue(root, out var previous) || previous != pipe)
                 {
                     Mod.log.Info($"Metro Studio [direct intake] owned pipe socket root={root.Index} port={port.Index} livePipe={pipe.Index}");
@@ -81,17 +88,23 @@ namespace MetroStudio
             return data.m_FreshCapacity > 0 && data.m_SewageCapacity > 0;
         }
 
-        private Entity ConnectedPipe(Entity port)
+        private Entity ConnectedPipe(Entity port, out Entity physical)
         {
+            physical = Entity.Null;
             if (!Live(port) || !EntityManager.HasBuffer<ConnectedEdge>(port)) return Entity.Null;
             foreach (var link in EntityManager.GetBuffer<ConnectedEdge>(port, true))
             {
                 var pipe = link.m_Edge;
                 if (!Live(pipe) || !EntityManager.HasComponent<Edge>(pipe)
-                    || !EntityManager.HasComponent<Game.Net.WaterPipeConnection>(pipe)
-                    || !EntityManager.HasComponent<WaterPipeNodeConnection>(pipe)) continue;
+                    || !EntityManager.HasComponent<PrefabRef>(pipe)) continue;
                 var ends = EntityManager.GetComponentData<Edge>(pipe);
-                if ((ends.m_Start == port || ends.m_End == port)
+                if (ends.m_Start != port && ends.m_End != port) continue;
+                var prefab = EntityManager.GetComponentData<PrefabRef>(pipe).m_Prefab;
+                bool nativeWater = EntityManager.HasComponent<Game.Net.WaterPipeConnection>(pipe);
+                if (!nativeWater && !(Live(prefab) && EntityManager.HasComponent<PipelineData>(prefab))) continue;
+                physical = pipe;
+                if (nativeWater
+                    && EntityManager.HasComponent<WaterPipeNodeConnection>(pipe)
                     && Live(EntityManager.GetComponentData<WaterPipeNodeConnection>(pipe).m_WaterPipeNode))
                     return pipe;
             }

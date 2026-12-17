@@ -58,7 +58,7 @@ namespace MetroStudio
             // One-shot vanilla station prefab survey (diagnostic).
             updateSystem.UpdateAt<PrefabSurveySystem>(SystemUpdatePhase.UIUpdate);
 
-            log.Info("Metro Studio loaded. [station links] test-1; [manual utilities] v1; no automatic intake placement.");
+            log.Info("Metro Studio loaded. [station links] test-2; [water port] v2; [manual utilities] v1; no automatic intake placement.");
         }
 
         public void OnDispose()
