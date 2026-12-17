@@ -47,10 +47,11 @@ namespace MetroStudio
                     ? EntityManager.GetComponentData<WaterPipeBuildingConnection>(root).m_ConsumerEdge : Entity.Null;
                 bool electric = HasFlow<ElectricityFlowEdge>(electricEdge);
                 bool pipe = HasFlow<WaterPipeEdge>(waterEdge);
+                var wet = pipe ? EntityManager.GetComponentData<WaterPipeEdge>(waterEdge) : default;
                 bool powerMet = power.m_WantedConsumption > 0 && power.m_FulfilledConsumption >= power.m_WantedConsumption;
                 bool freshMet = water.m_WantedConsumption > 0 && water.m_FulfilledFresh >= water.m_WantedConsumption;
                 bool sewageMet = water.m_WantedConsumption > 0 && water.m_FulfilledSewage >= water.m_WantedConsumption;
-                string key = $"{road}:{electricEdge}:{waterEdge}:{electric}:{pipe}:{powerMet}:{freshMet}:{sewageMet}";
+                string key = $"{road}:{electricEdge}:{waterEdge}:{electric}:{pipe}:{powerMet}:{freshMet}:{sewageMet}:{wet.m_FreshCapacity}:{wet.m_SewageCapacity}";
                 if (_last.TryGetValue(root, out string before) && before == key) continue;
                 _last[root] = key;
                 int group = EntityManager.HasComponent<MetroStationMember>(root)
@@ -59,6 +60,8 @@ namespace MetroStudio
                     + $"powerEdge={(electric ? electricEdge.Index : 0)} pipeEdge={(pipe ? waterEdge.Index : 0)} "
                     + $"power={power.m_FulfilledConsumption}/{power.m_WantedConsumption} "
                     + $"fresh={water.m_FulfilledFresh}/{water.m_WantedConsumption} sewage={water.m_FulfilledSewage}/{water.m_WantedConsumption} "
+                    + $"pipeCapacity={wet.m_FreshCapacity}/{wet.m_SewageCapacity} "
+                    + $"pipeFlow={wet.m_FreshFlow}/{wet.m_SewageFlow} "
                     + $"directFull={road == Entity.Null && electric && pipe && powerMet && freshMet && sewageMet}");
             }
             if (_last.Count != _seen.Count)

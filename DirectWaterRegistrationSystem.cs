@@ -114,7 +114,11 @@ namespace MetroStudio
             if (EntityManager.HasComponent<WaterPipeBuildingConnection>(root))
             {
                 var edge = EntityManager.GetComponentData<WaterPipeBuildingConnection>(root).m_ConsumerEdge;
-                if (Live(edge) && EntityManager.HasComponent<WaterPipeEdge>(edge)) return;
+                if (Live(edge) && EntityManager.HasComponent<WaterPipeEdge>(edge))
+                {
+                    InitializeDemandCapacity(root, edge);
+                    return;
+                }
                 // Only enroll an ordinary consumer that has no existing flow handle.
                 if (edge != Entity.Null) return;
             }
@@ -130,6 +134,26 @@ namespace MetroStudio
             if (!EntityManager.HasComponent<Updated>(root)) EntityManager.AddComponent<Updated>(root);
             _verify.Add(root);
             Mod.log.Info($"Metro Studio [direct intake] enqueue native water registration root={root.Index} port={port.Index} livePipe={pipe.Index}");
+        }
+
+        private void InitializeDemandCapacity(Entity root, Entity edge)
+        {
+            if (EntityManager.GetComponentData<Building>(root).m_RoadEdge != Entity.Null) return;
+            int wanted = EntityManager.GetComponentData<WaterConsumer>(root).m_WantedConsumption;
+            if (wanted <= 0) return;
+            var flowEdge = EntityManager.GetComponentData<WaterPipeEdge>(edge);
+            // The native graph starts a new consumer edge at 0/0. A building
+            // with unchanged demand can skip the native capacity update.
+            // Seed the existing demand only on an uninitialized edge, not
+            // actual flows, service levels, or the capacity of any pipe.
+            if (flowEdge.m_FreshCapacity != 0 || flowEdge.m_SewageCapacity != 0
+                || !Live(flowEdge.m_Start) || !Live(flowEdge.m_End)
+                || !EntityManager.HasComponent<WaterPipeNode>(flowEdge.m_Start)
+                || !EntityManager.HasComponent<WaterPipeNode>(flowEdge.m_End)) return;
+            flowEdge.m_FreshCapacity = wanted;
+            flowEdge.m_SewageCapacity = wanted;
+            EntityManager.SetComponentData(edge, flowEdge);
+            Mod.log.Info($"Metro Studio [direct intake] initialize water demand root={root.Index} consumerEdge={edge.Index} capacity=0/0->{wanted}/{wanted}");
         }
 
         internal void VerifyAfterNativeBarrier()
@@ -149,6 +173,8 @@ namespace MetroStudio
                         edge = Entity.Null;
                     }
                 }
+                if (edge != Entity.Null && _attempted.TryGetValue(root, out var pipe) && Live(pipe))
+                    InitializeDemandCapacity(root, edge);
                 Mod.log.Info($"Metro Studio [direct intake] water registration root={root.Index} consumerEdge={edge.Index}");
             }
             _verify.Clear();

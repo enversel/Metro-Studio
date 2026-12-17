@@ -55,6 +55,11 @@ public older engine's building graph. After a real pipe reaches an owned
 core water port, a scoped enrollment requests the native graph to make the
 consumer edge. Existing direct-intake saves are included when a native
 pipe is genuinely snapped to that owned port, even if placed by hand. An unchanged empty enrollment is removed before dispatch.
+If an off-road core with a live attached pipe already has positive demand
+but its native consumer edge still has zero capacity for both services,
+seed the consumer edge with that demand. This also applies to an existing
+save. The native simulator still decides whether that demand can be met.
+The audit logs consumer-edge capacity and actual flow separately.
 Metro Studio never creates fake supply edges or writes consumption results.
 No terrain mesh, road class or zoning is changed on behalf of the intake.
 Automatic cleanup of free utility lines upon station demolition is not yet

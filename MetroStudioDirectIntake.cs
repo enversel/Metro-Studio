@@ -26,7 +26,7 @@ namespace MetroStudio
         private Entity _electricCable, _combinedPipe, _powerMarker, _pipeMarker;
         private Entity _powerPort, _pipePort;
 
-        internal const string IntakeGateRevision = "r4";
+        internal const string IntakeGateRevision = "r5";
         internal static bool RequiresIntake => DirectUtilityGeometry.RequiresTap(
             Mod.Settings?.VanillaB1Probe == true, IsSplitB1Layout());
         internal bool PickingIntake => RequiresIntake && BuilderState.Phase == MetroStudioUISystem.PhaseConfirm;
