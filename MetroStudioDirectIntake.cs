@@ -26,7 +26,7 @@ namespace MetroStudio
         private Entity _electricCable, _combinedPipe, _powerMarker, _pipeMarker;
         private Entity _powerPort, _pipePort;
 
-        internal const string IntakeGateRevision = "r6";
+        internal const string IntakeGateRevision = "r7";
         internal static bool RequiresIntake => DirectUtilityGeometry.RequiresTap(
             Mod.Settings?.VanillaB1Probe == true, IsSplitB1Layout());
         internal bool PickingIntake => RequiresIntake && BuilderState.Phase == MetroStudioUISystem.PhaseConfirm;
@@ -399,26 +399,73 @@ namespace MetroStudio
             var query = GetEntityQuery(ComponentType.ReadOnly<Temp>());
             using var temps = query.ToEntityArray(Allocator.Temp);
             int electric = 0, water = 0;
+            int rejected = 0, shownCandidates = 0;
             foreach (var e in temps)
             {
-                var original = EntityManager.GetComponentData<Temp>(e);
-                bool blocked = (original.m_Flags & (TempFlags.Delete | TempFlags.Cancel)) != 0
+                var temp = EntityManager.GetComponentData<Temp>(e);
+                bool deleted = (temp.m_Flags & TempFlags.Delete) != 0
                     || EntityManager.HasComponent<Deleted>(e);
-                if (original.m_Original != Entity.Null)
+                bool cancelled = (temp.m_Flags & TempFlags.Cancel) != 0;
+                bool replaced = (temp.m_Flags & TempFlags.Replace) != 0;
+                if (temp.m_Original != Entity.Null)
                 {
-                    if (blocked) return false;
-                    // No road-edge splits or replacements may be committed.
-                    if (EntityManager.HasComponent<Game.Net.Road>(original.m_Original)
-                        && (!EntityManager.HasComponent<Edge>(e)
-                            || !SameEndpoints(e, original.m_Original))) return false;
+                    var prior = temp.m_Original;
+                    string reason = null;
+                    if (deleted || cancelled || replaced) reason = "unusable-original";
+                    else if (EntityManager.HasComponent<Game.Net.Road>(prior))
+                    {
+                        // The native preview can carry a copy of an unchanged
+                        // junction as well as its road segments. A junction
+                        // is a Node, so comparing it as an Edge always fails.
+                        if (EntityManager.HasComponent<Edge>(prior))
+                        {
+                            if (!EntityManager.HasComponent<Edge>(e) || !SameEndpoints(e, prior))
+                                reason = "road-endpoints-changed";
+                        }
+                        else if (!SameRoadNode(e, prior))
+                            reason = "road-node-changed";
+                    }
+                    if (reason != null && ++rejected <= 8)
+                        Mod.log.Warn($"{DirectTag} preview reject={reason} {DescribePreviewEdge(e)} original={prior.Index} flags={temp.m_Flags}");
                     continue;
                 }
-                if (blocked) continue;
-                if (Connects(e, _electricCable, _utilityTap, _powerPort)) electric++;
-                if (Connects(e, _combinedPipe, _utilityTap, _pipePort)) water++;
+                bool powerMatch = Connects(e, _electricCable, _utilityTap, _powerPort);
+                bool pipeMatch = Connects(e, _combinedPipe, _utilityTap, _pipePort);
+                if (EntityManager.HasComponent<Edge>(e) && EntityManager.HasComponent<PrefabRef>(e))
+                {
+                    var prefab = EntityManager.GetComponentData<PrefabRef>(e).m_Prefab;
+                    if ((prefab == _electricCable || prefab == _combinedPipe) && shownCandidates++ < 8)
+                        Mod.log.Info($"{DirectTag} preview candidate {DescribePreviewEdge(e)} flags={temp.m_Flags} exactPower={powerMatch} exactWater={pipeMatch}");
+                }
+                if (deleted || cancelled || replaced) continue;
+                if (powerMatch) electric++;
+                if (pipeMatch) water++;
             }
-            Mod.log.Info($"{DirectTag} preview power={electric} water={water} (needs exactly one of each).");
-            return electric == 1 && water == 1 && ValidTap(_utilityTap, _tapHost);
+            bool tapLive = ValidTap(_utilityTap, _tapHost);
+            Mod.log.Info($"{DirectTag} preview power={electric} water={water} protectedRejects={rejected} tapLive={tapLive} (needs exactly one of each).");
+            return rejected == 0 && electric == 1 && water == 1 && tapLive;
+        }
+
+        private bool SameRoadNode(Entity preview, Entity original)
+        {
+            if (!EntityManager.HasComponent<Node>(preview) || !EntityManager.HasComponent<Node>(original)
+                || !EntityManager.HasComponent<PrefabRef>(preview) || !EntityManager.HasComponent<PrefabRef>(original))
+                return false;
+            return EntityManager.GetComponentData<PrefabRef>(preview).m_Prefab
+                    == EntityManager.GetComponentData<PrefabRef>(original).m_Prefab
+                && math.distancesq(EntityManager.GetComponentData<Node>(preview).m_Position,
+                    EntityManager.GetComponentData<Node>(original).m_Position) <= 0.000001f;
+        }
+
+        private string DescribePreviewEdge(Entity e)
+        {
+            var prefab = EntityManager.HasComponent<PrefabRef>(e)
+                ? EntityManager.GetComponentData<PrefabRef>(e).m_Prefab : Entity.Null;
+            if (!EntityManager.HasComponent<Edge>(e))
+                return $"temp={e.Index} prefab='{PrefabName(prefab)}' node={EntityManager.HasComponent<Node>(e)}";
+            var edge = EntityManager.GetComponentData<Edge>(e);
+            return $"temp={e.Index} prefab='{PrefabName(prefab)}' ends={edge.m_Start.Index}/{edge.m_End.Index} "
+                + $"originalEnds={ResolveOriginal(edge.m_Start).Index}/{ResolveOriginal(edge.m_End).Index}";
         }
 
         private bool SameEndpoints(Entity e, Entity original)

@@ -94,6 +94,8 @@ namespace MetroStudio
             // on another entrance or on a shaft leg is not sufficient.
             Entity ramp = Entity.Null, mouth = Entity.Null;
             int matches = 0;
+            Entity closest = Entity.Null;
+            float closestDistance = float.PositiveInfinity;
             if (p.PublicWalk)
             {
                 var query = GetEntityQuery(ComponentType.ReadOnly<MetroStationMember>(),
@@ -111,9 +113,20 @@ namespace MetroStudio
             void MatchRamp(Entity e)
             {
                 if (!Live(e) || !EntityManager.HasComponent<Edge>(e)
-                    || !EntityManager.HasComponent<Game.Prefabs.PrefabRef>(e)
-                    || EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(e).m_Prefab != p.Prefab) return;
+                    || !EntityManager.HasComponent<Game.Prefabs.PrefabRef>(e)) return;
                 var d = EntityManager.GetComponentData<Edge>(e);
+                RecordCandidate(d.m_Start);
+                RecordCandidate(d.m_End);
+                if (EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(e).m_Prefab != p.Prefab) return;
+
+                void RecordCandidate(Entity node)
+                {
+                    if (!Live(node) || !EntityManager.HasComponent<Node>(node)) return;
+                    float distance = math.distancesq(p.Mouth.m_Position, EntityManager.GetComponentData<Node>(node).m_Position);
+                    if (distance >= closestDistance) return;
+                    closestDistance = distance;
+                    closest = e;
+                }
                 if (Near(d.m_Start, p.Mouth) && Near(d.m_End, p.Bottom)) mouth = d.m_Start;
                 else if (Near(d.m_End, p.Mouth) && Near(d.m_Start, p.Bottom)) mouth = d.m_End;
                 else return;
@@ -122,7 +135,18 @@ namespace MetroStudio
             }
             if (matches != 1)
             {
-                Mod.log.Info($"{tag} planned={p.Mouth.m_Position} rampMatches={matches} result=unknown.");
+                Mod.log.Info($"{tag} planned={p.Mouth.m_Position} bottom={p.Bottom.m_Position} rampMatches={matches} result=unknown.");
+                if (closest != Entity.Null)
+                {
+                    var d = EntityManager.GetComponentData<Edge>(closest);
+                    var a = Live(d.m_Start) && EntityManager.HasComponent<Node>(d.m_Start)
+                        ? EntityManager.GetComponentData<Node>(d.m_Start).m_Position.ToString() : "unknown";
+                    var b = Live(d.m_End) && EntityManager.HasComponent<Node>(d.m_End)
+                        ? EntityManager.GetComponentData<Node>(d.m_End).m_Position.ToString() : "unknown";
+                    var actualPrefab = EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(closest).m_Prefab;
+                    Mod.log.Info($"{tag} nearestEdge={closest.Index} distance={math.sqrt(closestDistance):F2}m "
+                        + $"samePrefab={actualPrefab == p.Prefab} a={a} b={b} (not a verified street link).");
+                }
                 return;
             }
             var actual = EntityManager.GetComponentData<Node>(mouth).m_Position;
