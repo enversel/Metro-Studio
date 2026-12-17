@@ -88,7 +88,11 @@ namespace MetroStudio
                 return;
             }
             var archetype = EntityManager.GetComponentData<ObjectData>(_accessPrefab).m_Archetype;
-            var marker = EntityManager.CreateEntity(archetype);
+            // Use the bulk overload to avoid resolving the single-argument ReadOnlySpan overload
+            // against the game's mod reference assemblies.
+            using var markers = new NativeArray<Entity>(1, Allocator.Temp);
+            EntityManager.CreateEntity(archetype, markers);
+            var marker = markers[0];
             if (!EntityManager.HasComponent<AccessLane>(marker)
                 || !EntityManager.HasComponent<RouteLane>(marker))
             {
