@@ -160,6 +160,8 @@ namespace MetroStudio
             if (!_canAdvance.value) return;
             if (_phase.value < PhaseConfirm)
             {
+                if (_phase.value == PhaseExit)
+                    World.GetExistingSystemManaged<MetroStudioToolSystem>()?.PlanStreetCourses();
                 _phase.Update(_phase.value + 1);
                 BuilderState.Phase = _phase.value;
                 RefreshCanAdvance();

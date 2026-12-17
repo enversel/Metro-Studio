@@ -18,6 +18,8 @@ namespace MetroStudio
             public Entity Root, Exit, Prefab;
             public int Group, Number, Frame;
             public CoursePos Mouth, Bottom;
+            public Entity TargetStreet;
+            public NetCourse StreetCourse;
         }
 
         private const int SupplySamples = 31;
@@ -25,7 +27,8 @@ namespace MetroStudio
         private readonly List<(Entity Root, int Group, int Next, int Remaining)> _supply
             = new List<(Entity, int, int, int)>();
 
-        internal void CheckMouth(Entity root, Entity exit, int group, int number, Entity prefab, NetCourse course)
+        internal void CheckMouth(Entity root, Entity exit, int group, int number, Entity prefab, NetCourse course,
+            Entity targetStreet, NetCourse streetCourse)
         {
             var a = course.m_StartPosition;
             var b = course.m_EndPosition;
@@ -34,7 +37,8 @@ namespace MetroStudio
             _mouths.Add(new SurfaceProbe
             {
                 Root = root, Exit = exit, Group = group, Number = number, Frame = frame,
-                Prefab = prefab, Mouth = first ? a : b, Bottom = first ? b : a
+                Prefab = prefab, Mouth = first ? a : b, Bottom = first ? b : a,
+                TargetStreet = targetStreet, StreetCourse = streetCourse
             });
             if (number == 1) _supply.Add((root, group, frame, SupplySamples));
         }
@@ -152,10 +156,48 @@ namespace MetroStudio
                 + $"submittedElevation={p.Mouth.m_Elevation} liveElevation={elevation} "
                 + $"elevationLimit={limit} composition={flags} externalEdges={external} verifiedSideLinks={joins}.");
 
-            if (p.Number > 1 && external == 0) TryLinkStreet(p, ramp, actual);
+            if (p.TargetStreet != Entity.Null) AuditStreetCourse(p, ramp, mouth);
 
             bool Near(Entity node, CoursePos end) => Live(node) && EntityManager.HasComponent<Node>(node)
                 && math.distancesq(EntityManager.GetComponentData<Node>(node).m_Position, end.m_Position) < 1.25f * 1.25f;
+        }
+
+        private void AuditStreetCourse(SurfaceProbe p, Entity ramp, Entity mouth)
+        {
+            bool shared = false, targetLive = Live(p.TargetStreet), backLink = false, sideLane = false;
+            Entity join = Entity.Null, end = Entity.Null;
+            if (EntityManager.HasBuffer<ConnectedEdge>(mouth))
+            {
+                var links = EntityManager.GetBuffer<ConnectedEdge>(mouth, true);
+                for (int i = 0; i < links.Length; i++)
+                {
+                    var edge = links[i].m_Edge;
+                    if (!Live(edge) || edge == ramp || OwnerOf(edge) != p.Root
+                        || !EntityManager.HasComponent<Edge>(edge)
+                        || !EntityManager.HasComponent<Game.Prefabs.PrefabRef>(edge)
+                        || EntityManager.GetComponentData<Game.Prefabs.PrefabRef>(edge).m_Prefab != p.Prefab) continue;
+                    var data = EntityManager.GetComponentData<Edge>(edge);
+                    var other = data.m_Start == mouth ? data.m_End : data.m_End == mouth ? data.m_Start : Entity.Null;
+                    if (!Live(other) || !EntityManager.HasComponent<Node>(other)) continue;
+                    if (math.distancesq(EntityManager.GetComponentData<Node>(other).m_Position,
+                        p.StreetCourse.m_EndPosition.m_Position) > 1.25f * 1.25f) continue;
+                    shared = true;
+                    join = edge;
+                    end = other;
+                    if (!targetLive) continue;
+                    if (EntityManager.HasBuffer<ConnectedNode>(p.TargetStreet))
+                    {
+                        var nodes = EntityManager.GetBuffer<ConnectedNode>(p.TargetStreet, true);
+                        for (int j = 0; j < nodes.Length; j++)
+                            if (nodes[j].m_Node == other) backLink = true;
+                    }
+                    sideLane = FindSideLink(edge, p.TargetStreet, data.m_Start == other).Side != Entity.Null;
+                    break;
+                }
+            }
+            Mod.log.Info($"Metro Studio [exit course] group={p.Group} exit={p.Number} road={p.TargetStreet.Index} "
+                + $"course={join.Index} end={end.Index} sharedRampNode={shared} streetLive={targetLive} "
+                + $"streetBackLink={backLink} streetSideLane={sideLane}.");
         }
 
         // A side lane joins an exact ramp PathNode to a position along an

@@ -129,7 +129,10 @@ namespace MetroStudio
                 }
                 DrawExits(buffer, w);
                 if (BuilderState.Phase >= MetroStudioUISystem.PhasePlan)
+                {
                     DrawPlan(buffer, w);
+                    DrawStreetCourses(buffer, w);
+                }
                 else if (BuilderState.Plan.TotalCount == 0)
                     DrawBuiltDiagnostics(buffer, w);
                 DrawFilledCuboids();
@@ -201,6 +204,29 @@ namespace MetroStudio
             buffer.DrawLine(color, new Line3.Segment(tail, tip), width);
             buffer.DrawLine(color, new Line3.Segment(head + across * 0.85f, tip), width);
             buffer.DrawLine(color, new Line3.Segment(head - across * 0.85f, tip), width);
+        }
+
+        private void DrawStreetCourses(OverlayRenderSystem.Buffer buffer, float w)
+        {
+            if (Mod.Settings?.VanillaB1Probe == true ||
+                (BuilderState.Plan.TotalCount < 2 && BuilderState.Exits.Count < 2)) return;
+            var tool = World.GetExistingSystemManaged<MetroStudioToolSystem>();
+            if (tool == null) return;
+            var lift = new float3(0, 0.8f, 0);
+            foreach (var exit in BuilderState.Exits.Exits)
+            {
+                if (exit.Number == 1) continue;
+                if (tool.TryGetStreetPreview(exit.Number, out var course))
+                    buffer.DrawDashedLine(ExitColor, new Line3.Segment(course.Mouth + lift, course.Street + lift),
+                        math.clamp(w, 0.15f, 0.45f), 0.45f, 0.25f);
+                else
+                {
+                    float rad = math.radians((float)exit.AngleDeg);
+                    var mouth = new float3((float)exit.X + 1.8f * math.cos(rad),
+                        (float)exit.GroundY, (float)exit.Z - 1.8f * math.sin(rad));
+                    DrawBrokenMarker(buffer, math.min(w, 0.25f), mouth + lift);
+                }
+            }
         }
 
         private static readonly Color ShaftColor = new Color(0.6f, 1f, 0.75f, 0.95f);

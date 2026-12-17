@@ -251,6 +251,7 @@ namespace MetroStudio
 
             var ownedCourses = new List<OwnedStationCourse>();
             _exitRamps.Clear();
+            _streetCourses.Clear();
             try
             {
                 for (int i = 0; i < _expectedObjects.Count; i++)
@@ -307,6 +308,7 @@ namespace MetroStudio
                     RefuseBuild("shaftRoute", "Cannot keep the C2 corridors underground at these elevations.");
                     return;
                 }
+                if (_shaftC2) AppendStreetCourses(ownedCourses);
             }
             catch (Exception e)
             {
@@ -739,9 +741,12 @@ namespace MetroStudio
             bool shaftOk = !_shaftC2 || AuditShaftC2();
             if (SharedStation)
                 for (int i = 0; i < _exitRamps.Count; i++)
+                {
+                    _streetCourses.TryGetValue(i + 1, out var street);
                     World.GetOrCreateSystemManaged<RoadAccessAuditSystem>().CheckMouth(
                         _splitB1Root, _sharedExits[i], _groupId, i + 1,
-                        _exitRamps[i].Prefab, _exitRamps[i].Course);
+                        _exitRamps[i].Prefab, _exitRamps[i].Course, street.Street, street.Course);
+                }
             bool complete = linkedSplit && shaftOk && objects == _emittedObjects
                 && pedEdges >= _emittedPedSegments
                 && platformsWithRail == _expectedPlatforms.Count;
