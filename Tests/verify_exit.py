@@ -74,7 +74,14 @@ class Fixture {
         Check(!SurfaceLinkPolicy.SameRoadSide(3, 1));
         Check(!SurfaceLinkPolicy.SameRoadSide(0, 4));
         new Fixture().TestLinks();
-        Console.WriteLine("Free placement, ramp elevations and side-link fixtures passed.");
+        Check(UtilitySpurGeometry.DistanceSquared(5, 3, 0, 0, 10, 0) == 9);
+        Check(UtilitySpurGeometry.DistanceSquared(-5, 3, 0, 0, 10, 0) == 34);
+        Check(UtilitySpurGeometry.DistanceSquared(5, 3, 0, 0, 0, 0) == 34);
+        Check(UtilitySpurGeometry.GradeFits(2f, 0f, 0.1f, 0f));
+        Check(!UtilitySpurGeometry.GradeFits(2f, 0f, 0.3f, 0f));
+        Check(!UtilitySpurGeometry.GradeFits(2f, 1f, 1f, 0f));
+        Check(!UtilitySpurGeometry.GradeFits(0f, 0f, 0f, 0f));
+        Console.WriteLine("Free placement, ramp elevations, side-link and utility corridor geometry fixtures passed.");
     }
 
     void TestLinks() {

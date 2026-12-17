@@ -55,6 +55,10 @@ namespace MetroStudio
         [SettingsUISection(TabGeneral, GroupStation)]
         public bool VanillaB1CloneProbe { get; set; }
 
+        /// <summary>Opt-in ground service spur for new independent cores only.</summary>
+        [SettingsUISection(TabGeneral, GroupStation)]
+        public bool ShaftUtilitySpur { get; set; }
+
         /// <summary>Q/E rotation step while placing, degrees.</summary>
         [SettingsUISection(TabGeneral, GroupStation)]
         [SettingsUISlider(min = 0.5f, max = 45, step = 0.5f, scalarMultiplier = 1, unit = "floatSingleFraction")]
@@ -106,6 +110,7 @@ namespace MetroStudio
             DepthStep = 10;
             VanillaB1Probe = false;
             VanillaB1CloneProbe = false;
+            ShaftUtilitySpur = false;
             RotationStep = DefaultRotationStep;
             RotationDefaultMigrated = true;
             MaxExits = 12;

@@ -140,6 +140,7 @@ namespace MetroStudio
 
         private void SetPanelOpen(bool open)
         {
+            if (BuilderState.Building && !open) return;
             if (_panelOpen.value == open && BuilderState.PanelOpen == open) return;
             _panelOpen.Update(open);
             BuilderState.PanelOpen = open;
@@ -193,7 +194,7 @@ namespace MetroStudio
 
         private void PreviousPhase()
         {
-            if (_phase.value > PhasePlatform)
+            if (!BuilderState.Building && _phase.value > PhasePlatform)
             {
                 _phase.Update(_phase.value - 1);
                 BuilderState.Phase = _phase.value;

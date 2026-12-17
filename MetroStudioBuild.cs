@@ -31,7 +31,7 @@ namespace MetroStudio
     /// </summary>
     public sealed partial class MetroStudioToolSystem
     {
-        private enum BuildStep { Idle, Materializing, Applying, Settling }
+        private enum BuildStep { Idle, Materializing, Applying, Settling, IntakePreview, IntakeApplying, IntakeSettling }
 
         private BuildStep _buildStep = BuildStep.Idle;
         private int _buildFrame;
@@ -119,6 +119,30 @@ namespace MetroStudio
                     applyMode = ApplyMode.None;
                     if (frame - _buildFrame >= 12)
                         FinishBuild();
+                    break;
+                case BuildStep.IntakePreview:
+                    if (frame - _buildFrame < 12) break;
+                    if (!IntakePreviewSafe() || !GetAllowApply())
+                    {
+                        LogPlacementErrors();
+                        Mod.log.Warn($"{IntakeTag} preview rejected; no intake road applied. Station kept.");
+                        ClearIntakeDefinitions();
+                        applyMode = ApplyMode.Clear;
+                        CompleteStationBuild(complete: true, members: _intakeMembers);
+                        break;
+                    }
+                    _buildStep = BuildStep.IntakeApplying;
+                    break;
+                case BuildStep.IntakeApplying:
+                    applyMode = ApplyMode.Apply;
+                    _buildStep = BuildStep.IntakeSettling;
+                    _buildFrame = frame;
+                    break;
+                case BuildStep.IntakeSettling:
+                    if (frame - _buildFrame < 24) break;
+                    ClearIntakeDefinitions();
+                    AuditIntake();
+                    CompleteStationBuild(complete: true, members: _intakeMembers);
                     break;
             }
         }
@@ -753,6 +777,13 @@ namespace MetroStudio
                 if (!_vanillaProbe && !SharedStation) SnapshotBuiltStation();
                 WriteReceipt(members);
             }
+            if (complete && TryStartIntake(members)) return;
+            CompleteStationBuild(complete, members);
+        }
+
+        private void CompleteStationBuild(bool complete, int members)
+        {
+            _buildStep = BuildStep.Idle;
             BuilderState.Building = false;
             // A partial Apply leaves live parts: do not auto-retry and duplicate them.
             BuilderState.BuildDone = members > 0;

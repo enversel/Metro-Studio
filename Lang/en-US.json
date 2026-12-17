@@ -77,5 +77,7 @@
   "overlay.probePlan": "The B1 comparison test needs exactly one underground platform at -20 m.",
   "settings.VanillaB1CloneProbe.label": "Use clone for the vanilla B1 comparison",
   "settings.VanillaB1CloneProbe.desc": "When the B1 comparison test is enabled, place a renamed but otherwise unchanged copy of the vanilla station.",
+  "settings.ShaftUtilitySpur.label": "Experimental station utility spur",
+  "settings.ShaftUtilitySpur.desc": "New independent stations only. Adds a short service road in a clear corridor from a supplied dead end. Uses a compatible AP invisible road if available and ready, otherwise a visible vanilla road. Use a test save.",
   "overlay.doneNoRoad": "Station built. The game has not linked the main entrance to a road yet. Check services and passenger access."
 }

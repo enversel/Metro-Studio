@@ -77,5 +77,7 @@
   "overlay.probePlan": "B1 비교 테스트에는 깊이 -20m의 지하 플랫폼이 정확히 하나 필요해요.",
   "settings.VanillaB1CloneProbe.label": "바닐라 B1 비교에 복제본 사용",
   "settings.VanillaB1CloneProbe.desc": "바닐라 B1 비교 테스트가 켜진 경우에만, 원본 대신 구성은 그대로인 이름만 다른 역 프리팹을 배치합니다.",
+  "settings.ShaftUtilitySpur.label": "샤프트 코어 자동 인입 (실험)",
+  "settings.ShaftUtilitySpur.desc": "새로 짓는 독립 샤프트 역에만 적용합니다. 전기·상하수도가 공급되는 도로 끝에서 장애물이 없으면 인입용 도로를 만듭니다. 사용 가능한 AP 투명 도로가 없으면 기본 도로가 보입니다. 테스트용 저장에서 사용하세요.",
   "overlay.doneNoRoad": "역을 지었지만 게임이 주 출입구를 아직 도로에 연결하지 않았어요. 전기·상하수도와 보행자 이용을 확인해 주세요."
 }

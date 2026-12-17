@@ -112,6 +112,13 @@ namespace MetroStudio
         [Preserve]
         protected override void OnStopRunning()
         {
+            // Do not leave optional road definitions active after a tool switch.
+            if (_buildStep == BuildStep.IntakePreview || _buildStep == BuildStep.IntakeApplying
+                || _buildStep == BuildStep.IntakeSettling)
+            {
+                ClearIntakeDefinitions();
+                CompleteStationBuild(complete: true, members: _intakeMembers);
+            }
             EnableActions(false);
             requireUnderground = false;
             BuilderState.CursorValid = false;
