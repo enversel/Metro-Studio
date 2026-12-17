@@ -18,6 +18,14 @@ namespace MetroStudio.Core
 
         internal static bool SafeCorePortCover(float cover) => cover >= -1f;
 
+        // A socket snapped up to the surface needs a short final approach.
+        // Pull only the last horizontal control toward the socket, keeping
+        // both endpoints and the existing terrain clearance limits unchanged.
+        internal static float LastControlFraction(float length, float portCover)
+            => portCover < 2f && length > 0f
+                ? System.Math.Max(0.63f, 1f - EndCollar / length)
+                : 0.63f;
+
         internal static float RequiredCover(float t, float fromTap, float tapRise,
             float fromCorePort = float.MaxValue, float corePortCover = 2f)
         {

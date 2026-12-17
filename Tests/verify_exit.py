@@ -96,7 +96,31 @@ class Fixture {
         Check(float.IsPositiveInfinity(DirectUtilityGeometry.RequiredControlDrop(1f, 0.1f)));
         Check(DirectUtilityGeometry.RequiredControlDrop(0.5f, 7f) > DirectUtilityGeometry.MaxControlDrop);
         Check(DirectUtilityGeometry.PipeDepth < DirectUtilityGeometry.PowerDepth);
+        // r5 reported a surface electric socket 130.6 m from the tap,
+        // and rejected the original shallow approach on otherwise flat terrain.
+        float observedReach = MathF.Sqrt(100.259f * 100.259f + 83.639f * 83.639f);
+        Check(FlatIntakeDrop(observedReach, 0.27f, 0f, 0.63f) > DirectUtilityGeometry.MaxControlDrop);
+        foreach (float reach in new[] { 24f, observedReach, 180f }) {
+            float end = DirectUtilityGeometry.LastControlFraction(reach, 0f);
+            Check(Math.Abs(reach * (1f - end) - 6f) < 0.001f);
+            Check(FlatIntakeDrop(reach, 0.27f, 0f, end) <= DirectUtilityGeometry.MaxControlDrop);
+            Check(DirectUtilityGeometry.LastControlFraction(reach, 8f) == 0.63f);
+        }
         Console.WriteLine("Free placement, ramp elevations, side links and direct intake geometry fixtures passed.");
+    }
+
+    static float FlatIntakeDrop(float reach, float tap, float port, float endControl) {
+        int steps = Math.Max(16, (int)Math.Ceiling(reach));
+        float drop = 0f;
+        for (int i = 1; i <= steps; i++) {
+            float t = (float)i / steps;
+            float u = 1f - t, w1 = 3f * u * u * t, w2 = 3f * u * t * t, w3 = t * t * t;
+            float x = reach * (w1 * 0.22f + w2 * endControl + w3);
+            float y = u * u * u * tap + (w1 + w2) * Math.Min(tap - 5f, port) + w3 * port;
+            var required = DirectUtilityGeometry.RequiredCover(t, x, tap, reach - x, -port);
+            drop = Math.Max(drop, DirectUtilityGeometry.RequiredControlDrop(t, required + y));
+        }
+        return drop;
     }
 
     void TestLinks() {

@@ -26,7 +26,7 @@ namespace MetroStudio
         private Entity _electricCable, _combinedPipe, _powerMarker, _pipeMarker;
         private Entity _powerPort, _pipePort;
 
-        internal const string IntakeGateRevision = "r5";
+        internal const string IntakeGateRevision = "r6";
         internal static bool RequiresIntake => DirectUtilityGeometry.RequiresTap(
             Mod.Settings?.VanillaB1Probe == true, IsSplitB1Layout());
         internal bool PickingIntake => RequiresIntake && BuilderState.Phase == MetroStudioUISystem.PhaseConfirm;
@@ -342,10 +342,7 @@ namespace MetroStudio
 
         private bool TryDirectCurve(float3 a, float3 b, string label, out Bezier4x3 c)
         {
-            var control1 = math.lerp(a, b, 0.22f);
-            var control2 = math.lerp(a, b, 0.63f);
-            control1.y = control2.y = math.min(a.y - 5f, b.y);
-            c = new Bezier4x3(a, control1, control2, b);
+            c = default;
             if (!TrySampleTerrainY(a.x, a.z, out var tapGround)
                 || !TrySampleTerrainY(b.x, b.z, out var portGround)) return false;
             float tapRise = a.y - tapGround;
@@ -355,7 +352,13 @@ namespace MetroStudio
                 Mod.log.Warn($"{DirectTag} {label} live port is too high: cover={portCover:F2}m");
                 return false;
             }
-            int steps = math.max(16, (int)math.ceil(math.distance(a.xz, b.xz)));
+            float length = math.distance(a.xz, b.xz);
+            float lastControl = DirectUtilityGeometry.LastControlFraction(length, portCover);
+            var control1 = math.lerp(a, b, 0.22f);
+            var control2 = math.lerp(a, b, lastControl);
+            control1.y = control2.y = math.min(a.y - 5f, b.y);
+            c = new Bezier4x3(a, control1, control2, b);
+            int steps = math.max(16, (int)math.ceil(length));
             var groundSamples = new float[steps + 1];
             float drop = 0f;
             for (int i = 1; i <= steps; i++)
@@ -387,7 +390,7 @@ namespace MetroStudio
                     math.distance(p.xz, b.xz), portCover);
                 if (groundSamples[i] - p.y < required - 0.001f) return false;
             }
-            Mod.log.Info($"{DirectTag} {label} clearance accepted controlDrop={drop:F2}m tapRise={tapRise:F2}m livePortCover={portCover:F2}m");
+            Mod.log.Info($"{DirectTag} {label} clearance accepted controlDrop={drop:F2}m tapRise={tapRise:F2}m livePortCover={portCover:F2}m endControlDistance={length * (1f - lastControl):F2}m");
             return true;
         }
 

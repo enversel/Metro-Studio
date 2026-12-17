@@ -47,7 +47,10 @@ The second pass requires both new utility edges to bind to the selected node
 and the core's respective owned utility port; it refuses deletions or road
 edge topology changes. A rejected utility preview leaves the station intact.
 The short approaches can join the existing road node and the engine's
-actual owned core port; the middle of the run must be under the sampled terrain. Native validation still decides
+actual owned core port. For a native socket less than two metres below
+the terrain, the last curve control sits six horizontal metres from the
+socket so the run can remain buried until the final approach. The middle
+still requires the same clearance, and neither endpoint is moved. Native validation still decides
 whether the game accepts the course. A visible line is not proof of supply.
 
 Consumer-only water buildings were not independently discovered by the
