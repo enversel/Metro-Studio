@@ -159,6 +159,7 @@ namespace MetroStudio
                     length: (float)Core.ExitRecord.Length,
                     width: (float)Core.ExitRecord.Width);
                 DrawNumber(buffer, w, centre, (float)e.AngleDeg, e.Number, ExitColor);
+                DrawExitMouth(buffer, w, centre, (float)e.AngleDeg, true);
                 DrawConnection(buffer, w, centre, ExitColor);
             }
 
@@ -181,6 +182,25 @@ namespace MetroStudio
                 BuilderState.Exits.NextNumber, color);
             DrawConnection(buffer, w, ghostCentre,
                 canPlace ? ConnectLine : GhostFull);
+            DrawExitMouth(buffer, w, ghostCentre, (float)BuilderState.GhostAngleDeg, canPlace);
+        }
+
+        // Both current entrance prefabs retain SubwayStation01's authored ramp:
+        // the ground endpoint is local (+1.8, 0, 0), not the end of the 16 m box.
+        private static void DrawExitMouth(
+            OverlayRenderSystem.Buffer buffer, float w, float3 centre, float angleDeg, bool canPlace)
+        {
+            float rad = math.radians(angleDeg);
+            var along = new float3(math.cos(rad), 0f, -math.sin(rad));
+            var across = new float3(math.sin(rad), 0f, math.cos(rad));
+            var tip = centre + along * 1.8f + new float3(0f, 0.18f, 0f);
+            var tail = tip + along * 3.3f;
+            var head = tip + along * 1.25f;
+            var color = canPlace ? new Color(1f, 1f, 0.92f, 1f) : GhostFull;
+            float width = math.clamp(w * 1.15f, 0.22f, 0.65f);
+            buffer.DrawLine(color, new Line3.Segment(tail, tip), width);
+            buffer.DrawLine(color, new Line3.Segment(head + across * 0.85f, tip), width);
+            buffer.DrawLine(color, new Line3.Segment(head - across * 0.85f, tip), width);
         }
 
         private static readonly Color ShaftColor = new Color(0.6f, 1f, 0.75f, 0.95f);
