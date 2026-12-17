@@ -56,7 +56,7 @@ namespace MetroStudio
             // One-shot vanilla station prefab survey (diagnostic).
             updateSystem.UpdateAt<PrefabSurveySystem>(SystemUpdatePhase.UIUpdate);
 
-            log.Info("Metro Studio loaded.");
+            log.Info($"Metro Studio loaded. [direct intake] gate={MetroStudioToolSystem.IntakeGateRevision} mode=required-for-independent-shaft");
         }
 
         public void OnDispose()

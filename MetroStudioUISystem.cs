@@ -67,6 +67,7 @@ namespace MetroStudio
             AddBinding(_validationCode = new ValueBinding<string>(Group, "ValidationCode", "minimum"));
             AddBinding(_validationNumber = new ValueBinding<int>(Group, "ValidationNumber", 0));
             AddBinding(_intakeStatus = new ValueBinding<string>(Group, "IntakeStatus", ""));
+            AddBinding(new ValueBinding<string>(Group, "IntakeGateRevision", MetroStudioToolSystem.IntakeGateRevision));
             AddBinding(_buildStatus = new ValueBinding<string>(Group, "BuildStatus", ""));
             AddBinding(_walkDiag = new ValueBinding<string>(Group, "WalkDiag", ""));
             AddBinding(_builtWalkDiag = new ValueBinding<string>(Group, "BuiltWalkDiag", ""));
@@ -169,6 +170,8 @@ namespace MetroStudio
                     World.GetExistingSystemManaged<MetroStudioToolSystem>()?.PlanStreetCourses();
                 _phase.Update(_phase.value + 1);
                 BuilderState.Phase = _phase.value;
+                if (_phase.value == PhaseConfirm)
+                    World.GetExistingSystemManaged<MetroStudioToolSystem>()?.LogIntakeGate("phase-4");
                 RefreshCanAdvance();
                 SyncToolActivation();
             }
@@ -216,7 +219,12 @@ namespace MetroStudio
                 || BuilderState.BuildDone) return;
             if (!BuilderState.Station.IsValid) return;
             var tool = World.GetExistingSystemManaged<MetroStudioToolSystem>();
-            if (tool?.PickingIntake == true && tool.IntakeState != "picked") return;
+            if (MetroStudioToolSystem.RequiresIntake && tool?.IntakeSelectionReady != true)
+            {
+                tool?.LogIntakeGate("blocked-no-tap");
+                BuilderState.BuildStatus = "directMissing";
+                return;
+            }
             BuilderState.BuildRequested = true;
             SyncToolActivation();
         }

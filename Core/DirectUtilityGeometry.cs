@@ -5,6 +5,9 @@ namespace MetroStudio.Core
         internal const float PowerDepth = -6f;
         internal const float PipeDepth = -8f;
 
+        internal static bool RequiresTap(bool vanillaProbe, bool legacySingleLayout)
+            => !vanillaProbe && !legacySingleLayout;
+
         internal static bool FitsReach(float horizontalMetres) => horizontalMetres >= 24f && horizontalMetres <= 180f;
         // Allow only the source approach to rise to the ground-level road
         // node. After the drop the entire service alignment must stay buried.

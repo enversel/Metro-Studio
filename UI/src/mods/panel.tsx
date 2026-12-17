@@ -21,6 +21,7 @@ import {
   validationNumber$,
   buildStatus$,
   intakeStatus$,
+  intakeGateRevision$,
   confirmBuild,
   walkDiag$,
   builtWalkDiag$,
@@ -99,7 +100,9 @@ export const MetroStudioPanel = () => {
   const validationNumber = useValue(validationNumber$);
   const buildStatus = useValue(buildStatus$);
   const intake = useValue(intakeStatus$);
-  const canConfirmBuild = (!intake || intake === "picked")
+  const intakeRevision = useValue(intakeGateRevision$);
+  const intakeMismatch = (underground > 1 || exits > 1) && intakeRevision !== "r2";
+  const canConfirmBuild = !intakeMismatch && (!intake || intake === "picked")
     && !["building", "done", "probeDone", "partial"].includes(buildStatus);
   const walkDiag = useValue(walkDiag$);
   const builtWalkDiag = useValue(builtWalkDiag$);
@@ -258,7 +261,13 @@ export const MetroStudioPanel = () => {
         </div>
       )}
 
-      {phase === 4 && intake && buildStatus !== "building" && (
+      {phase === 4 && intakeMismatch && (
+        <div className={styles.hint}>
+          {t("intake.rebuild", "The direct intake UI and DLL do not match. Close the game and rebuild the DLL, then the UI.")}
+        </div>
+      )}
+
+      {phase === 4 && intake && !intakeMismatch && buildStatus !== "building" && (
         <div className={styles.hint}>
           {intake === "picked"
             ? t("intake.picked", "Intake selected. Right-click to clear it.")

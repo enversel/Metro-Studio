@@ -26,12 +26,20 @@ namespace MetroStudio
         private Entity _electricCable, _combinedPipe, _powerMarker, _pipeMarker;
         private Entity _powerPort, _pipePort;
 
-        internal bool PickingIntake => Mod.Settings?.DirectUtilityIntake == true
-            && Mod.Settings?.VanillaB1Probe != true
-            && BuilderState.Phase == MetroStudioUISystem.PhaseConfirm
-            && (BuilderState.Plan.UndergroundCount > 1 || BuilderState.Exits.Count > 1);
+        internal const string IntakeGateRevision = "r2";
+        internal static bool RequiresIntake => DirectUtilityGeometry.RequiresTap(
+            Mod.Settings?.VanillaB1Probe == true, IsSplitB1Layout());
+        internal bool PickingIntake => RequiresIntake && BuilderState.Phase == MetroStudioUISystem.PhaseConfirm;
 
-        internal string IntakeState => PickingIntake ? _intakeState : "";
+        internal bool IntakeSelectionReady => _intakeState == "picked" && DirectLive(_utilityTap);
+
+        internal string IntakeState => !PickingIntake ? "" :
+            _intakeState == "picked" && !IntakeSelectionReady ? "invalid" : _intakeState;
+
+        internal void LogIntakeGate(string action)
+            => Mod.log.Info($"{DirectTag} gate={IntakeGateRevision} action={action} required={RequiresIntake} "
+                + $"phase={BuilderState.Phase} floors={BuilderState.Plan.UndergroundCount} "
+                + $"exits={BuilderState.Exits.Count} selected={IntakeSelectionReady} roadNode={_utilityTap.Index}");
 
         internal void ClearIntakeSelection()
         {

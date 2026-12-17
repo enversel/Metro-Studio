@@ -178,7 +178,18 @@ namespace MetroStudio
             _shaftRoute = null;
             _splitB1 = !_vanillaProbe && IsSplitB1Layout();
             _shaftC2 = !_vanillaProbe && !_splitB1;
-            _directBuild = _shaftC2 && PickingIntake;
+            // No silent fallback for multi-floor / multi-exit layouts on the
+            // dedicated test branch, even if a stale UI fired the build trigger.
+            _directBuild = _shaftC2;
+            if (_directBuild)
+            {
+                LogIntakeGate("start-build");
+                if (!PickingIntake || !IntakeSelectionReady)
+                {
+                    RefuseBuild("directMissing", "A valid road intake must be selected before any station parts are emitted.");
+                    return;
+                }
+            }
             if (_directBuild && !TryPrepareDirectIntake(station))
             {
                 RefuseBuild("directMissing", "Selected intake or native utility prefabs are unavailable.");

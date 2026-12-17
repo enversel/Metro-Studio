@@ -1,7 +1,9 @@
 # Direct utility intake: verification branch
 
-**Experimental, opt-in, new independent shafts only.** Enable **Options →
-Mods → Metro Studio → Direct underground utility intake**. This branch has
+**Experimental: a tap is required for every new independent shaft on this
+branch.** There is no extra Options switch. At startup the log must say
+that the direct intake gate is r2; the step-4 UI also checks this revision.
+This branch has
 no service-road experiment, AP dependency, or changes to old station layouts.
 The intake is a connection to an existing road junction/end, not a separate
 surface building or a new road. The core keeps its original demand and
@@ -15,7 +17,8 @@ efficiency. There is no scripted promise of power, water or sewage.
 2. Plan two crossing platforms and two sidewalk exits. Keep the invisible
    shaft core roughly 45–65 metres from the chosen road and clear of other
    roads (the supported straight-run distance is 24–180 metres).
-3. In step 4, click on or within 12 metres of that road junction/end. A circle
+3. In step 4, first confirm the Build button is disabled before picking a tap.
+   Click on or within 12 metres of that road junction/end. A circle
    marks the tap and a guide points to the core. Right-click clears the
    selection. Click **Build station**, leaving the simulation running after
    the plans close. Do not use the game UI toolbar until the build finishes.

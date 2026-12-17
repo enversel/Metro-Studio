@@ -74,6 +74,9 @@ class Fixture {
         Check(!SurfaceLinkPolicy.SameRoadSide(3, 1));
         Check(!SurfaceLinkPolicy.SameRoadSide(0, 4));
         new Fixture().TestLinks();
+        Check(!DirectUtilityGeometry.RequiresTap(true, false));  // Untouched vanilla control
+        Check(!DirectUtilityGeometry.RequiresTap(false, true));  // Legacy one-floor/one-exit layout
+        Check(DirectUtilityGeometry.RequiresTap(false, false));  // Any independent shaft requires a tap
         Check(!DirectUtilityGeometry.FitsReach(23.99f));
         Check(DirectUtilityGeometry.FitsReach(24f));
         Check(DirectUtilityGeometry.FitsReach(180f));
