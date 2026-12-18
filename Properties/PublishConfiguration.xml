@@ -19,7 +19,7 @@ GPL-3.0. Source: https://github.com/enversel/Metro-Studio
 	<Thumbnail Value="Properties/Thumbnail.jpg" />
 	<Tag Value="Code Mod" />
 	<ModVersion Value="0.1.0" />
-	<GameVersion Value="1.6.*" />
+	<GameVersion Value="1.7.0f1" />
 	<ChangeLog Value="First release: underground interchanges, free placement and fine rotation, manual utility connections, and Type 1 entrance support." />
 	<ExternalLink Type="github" Url="https://github.com/enversel/Metro-Studio" />
 	<Dependency Id="74604" DisplayName="Anarchy" />
