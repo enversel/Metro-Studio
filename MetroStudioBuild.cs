@@ -712,7 +712,11 @@ namespace MetroStudio
                                 World.GetOrCreateSystemManaged<RoadAccessAuditSystem>()
                                     .CheckAfterApply(e, NativeExitRoad(e), _groupId,
                                         index - StreetIndex + 1);
-                                if (_shaftC2) AuditTypeOneExitClip(e, index - StreetIndex + 1);
+                                if (_shaftC2)
+                                {
+                                    AuditTypeOneExitClip(e, index - StreetIndex + 1);
+                                    AuditTypeOneEmission(e, index - StreetIndex + 1);
+                                }
                             }
                             else if (_vanillaProbe && index == 0)
                                 World.GetOrCreateSystemManaged<RoadAccessAuditSystem>()

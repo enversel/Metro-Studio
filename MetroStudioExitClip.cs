@@ -58,5 +58,21 @@ namespace MetroStudio
                 }
             Mod.log.Info($"[exit clip] group={_groupId} exit={number} ownedClips={count}");
         }
+        private void AuditTypeOneEmission(Entity exit, int number)
+        {
+            if (!EntityManager.HasComponent<PrefabRef>(exit)) return;
+            var prefab = EntityManager.GetComponentData<PrefabRef>(exit).m_Prefab;
+            if (!EntityManager.Exists(prefab) || !EntityManager.HasBuffer<SubMesh>(prefab)) return;
+            foreach (var slot in EntityManager.GetBuffer<SubMesh>(prefab, true))
+            {
+                var mesh = slot.m_SubMesh;
+                if (!EntityManager.Exists(mesh) || !EntityManager.HasBuffer<ProceduralLight>(mesh)) continue;
+                var lights = EntityManager.GetBuffer<ProceduralLight>(mesh, true);
+                float peak = 0f;
+                foreach (var light in lights) peak = math.max(peak, light.m_Color.w);
+                Mod.log.Info($"[exit emission] group={_groupId} exit={number} mesh='{PrefabName(mesh)}' "
+                    + $"proceduralLights={lights.Length} rendererPeak={peak:F3}");
+            }
+        }
     }
 }

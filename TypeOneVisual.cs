@@ -7,6 +7,7 @@ namespace MetroStudio
     public sealed partial class StationClonePrefabSystem
     {
         private const string TypeOneName = "MetroExitType1_4m";
+        private const float TypeOneEmissionScale = 0.10f;
 
         internal ObjectSubAreaInfo TypeOneExitClip { get; private set; }
         internal ExitVisualLayout TypeOneLayout { get; private set; }
@@ -138,12 +139,22 @@ namespace MetroStudio
                             throw new InvalidOperationException("multi-light mapping is shared");
                 }
                 if (copy.m_SingleLights != null)
-                    foreach (var light in copy.m_SingleLights) light.intensity *= 0.5f;
+                    foreach (var light in copy.m_SingleLights) light.intensity *= TypeOneEmissionScale;
                 if (copy.m_MultiLights != null)
-                    foreach (var light in copy.m_MultiLights) light.intensity *= 0.5f;
+                    foreach (var light in copy.m_MultiLights) light.intensity *= TypeOneEmissionScale;
                 if (!_prefabs.AddPrefab(dim))
                     throw new InvalidOperationException("render clone registration refused");
-                Mod.log.Info($"[exit visual] emission scale=0.50 slot={slot}");
+                float Peak(EmissiveProperties p)
+                {
+                    float peak = 0f;
+                    if (p.m_SingleLights != null)
+                        foreach (var light in p.m_SingleLights) peak = Math.Max(peak, light.intensity);
+                    if (p.m_MultiLights != null)
+                        foreach (var light in p.m_MultiLights) peak = Math.Max(peak, light.intensity);
+                    return peak;
+                }
+                Mod.log.Info($"[exit visual] emission scale={TypeOneEmissionScale:F2} slot={slot} "
+                    + $"mesh='{dim.name}' peak={Peak(source):F3}->{Peak(copy):F3}");
                 return dim;
             }
             catch (Exception ex)
