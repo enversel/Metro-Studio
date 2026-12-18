@@ -541,8 +541,9 @@ namespace MetroStudio
         {
             var clone = (BuildingPrefab)source.Clone(stationRoot ? AccessB1RootName : align ? AlignedExitName : ExitPrefabName);
             PruneSubObjects(clone, keep: info =>
-                info.m_Position.y > -10f
-                && NameOf(info.m_Object) != "Integrated Subway Stop - Middle");
+                info != null && info.m_Position.y > -10f
+                && NameOf(info.m_Object) != "Integrated Subway Stop - Middle"
+                && (!align || IsPedestrianExitMarker(info)));
             PruneSubNets(clone, keep: info =>
                 NameOf(info.m_NetPrefab) == "Invisible Pedestrian Path");
 
@@ -671,6 +672,16 @@ namespace MetroStudio
             upgrade.m_UpgradeCost = 0;
             upgrade.m_XPReward = 0;
             return platform;
+        }
+
+        private static bool IsPedestrianExitMarker(ObjectSubObjectInfo child)
+        {
+            var prefab = child.m_Object;
+            if (prefab == null) return false;
+            var name = NameOf(prefab);
+            return name == "Pedestrian Spawn Location" || name == "Pedestrian Access Location"
+                || (prefab.TryGet<Game.Prefabs.SpawnLocation>(out var marker)
+                    && marker.m_ConnectionType == Game.Prefabs.RouteConnectionType.Pedestrian);
         }
 
         // These ground-level geometry lanes are separate from the
