@@ -7,6 +7,8 @@ namespace MetroStudio
     {
         private const string TypeOneName = "MetroExitType1_4m";
 
+        internal ObjectSubAreaInfo TypeOneExitClip { get; private set; }
+
         // Only change an unregistered clone. A reload reuses the same prefab ID;
         // never rewrite live entities or the imported asset's mesh descriptors.
         private void ApplyTypeOneVisual(BuildingPrefab exit)
@@ -17,6 +19,7 @@ namespace MetroStudio
                 if (donor != null && TryCopyVisual(exit, donor))
                 {
                     Mod.log.Info($"[exit visual] Type1 {TypeOneName} meshes={exit.m_Meshes.Length}");
+                    TypeOneExitClip = FindTypeOneClip(donor);
                     return;
                 }
                 Mod.log.Info($"[exit visual] vanilla fallback: {TypeOneName} "
@@ -26,6 +29,31 @@ namespace MetroStudio
             {
                 Mod.log.Warn($"[exit visual] vanilla fallback: {ex.Message}");
             }
+        }
+
+        private static ObjectSubAreaInfo FindTypeOneClip(BuildingPrefab donor)
+        {
+            if (donor.TryGet<ObjectSubAreas>(out var areas) && areas.m_SubAreas != null)
+            {
+                ObjectSubAreaInfo clip = null;
+                foreach (var area in areas.m_SubAreas)
+                {
+                    if (area?.m_AreaPrefab == null || !area.m_AreaPrefab.TryGet<ClipArea>(out _)) continue;
+                    if (clip != null || !ExitClipFootprint.TryCopy(area.m_NodePositions, out var vertices))
+                    {
+                        Mod.log.Warn("[exit clip] skipped: expected one small stair-mouth Clip Surface");
+                        return null;
+                    }
+                    clip = new ObjectSubAreaInfo { m_AreaPrefab = area.m_AreaPrefab, m_NodePositions = vertices };
+                }
+                if (clip != null)
+                {
+                    Mod.log.Info($"[exit clip] donor ready vertices={clip.m_NodePositions.Length}");
+                    return clip;
+                }
+            }
+            Mod.log.Info("[exit clip] no authored stair-mouth Clip Surface; visuals only");
+            return null;
         }
 
         private static bool TryCopyVisual(BuildingPrefab exit, BuildingPrefab donor)

@@ -327,6 +327,8 @@ namespace MetroStudio
                 {
                     var exit = _expectedObjects[i];
                     EmitObject(exit.Prefab, exit.Origin, exit.Angle);
+                    if (_shaftC2 && exit.Prefab == clones.ExitPrefab)
+                        EmitTypeOneExitClip(clones.TypeOneExitClip, exit.Prefab, exit.Origin, exit.Angle);
                 }
                 var ownership = new OwnerDefinition
                 {
@@ -706,9 +708,12 @@ namespace MetroStudio
                             matchedObjects.Add(index);
                             objects++;
                             if (SharedStation && index >= StreetIndex && index < ExitEndIndex)
+                            {
                                 World.GetOrCreateSystemManaged<RoadAccessAuditSystem>()
                                     .CheckAfterApply(e, NativeExitRoad(e), _groupId,
                                         index - StreetIndex + 1);
+                                if (_shaftC2) AuditTypeOneExitClip(e, index - StreetIndex + 1);
+                            }
                             else if (_vanillaProbe && index == 0)
                                 World.GetOrCreateSystemManaged<RoadAccessAuditSystem>()
                                     .CheckAfterApply(e, _probeRoad, _groupId);
