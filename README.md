@@ -46,6 +46,14 @@ apply to eligible new entrances with the optional Type 1 visual.
 See [the field validation notes](docs/FIELD-VALIDATION-0fdfb75.md) for the
 tested cases and [the design notes](docs/DESIGN.md) for the original plan.
 
+## Languages
+
+The toolbar, builder overlay, validation messages, and mod options follow the
+game language: English, German, Spanish, French, Japanese, Korean, Polish,
+Brazilian Portuguese, Russian, and Simplified Chinese. Missing translations
+fall back to English. This does not translate textures on the optional Type 1
+asset. See [the localization glossary](docs/LOCALIZATION.md).
+
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE).

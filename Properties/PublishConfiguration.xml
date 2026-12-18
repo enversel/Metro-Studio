@@ -10,6 +10,8 @@ Enable Anarchy when building. Connect electricity and water/sewage manually to t
 
 The code mod works with base-game entrance visuals. The optional Korean Type 1 entrance asset is not included. Its stair opening cuts terrain, not existing road or path surfaces: place it next to, rather than over, existing paved networks to keep the stairs visible.
 
+UI languages: English, Korean, German, Spanish, French, Japanese, Polish, Brazilian Portuguese, Russian, and Simplified Chinese.
+
 한국어 지원. 지하 승강장 최대 4개와 출입구 최대 12개를 배치할 수 있습니다. 기존 인도·보행로 위에서는 별도 1형 에셋의 계단이 가려질 수 있습니다.
 
 GPL-3.0. Source: https://github.com/enversel/Metro-Studio

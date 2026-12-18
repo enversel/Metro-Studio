@@ -52,6 +52,8 @@
 
 .phase {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 7rem 2rem;
   margin-right: 6rem;
   border-radius: 8rem;
@@ -158,11 +160,14 @@
 .footer {
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4rem;
   justify-content: space-between;
 }
 
 .navButton {
-  min-width: 110rem;
+  min-width: 0;
+  flex: 1 1 auto;
   padding: 10rem 16rem;
   border-radius: 8rem;
   border: none;

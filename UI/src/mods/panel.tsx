@@ -182,6 +182,7 @@ export const MetroStudioPanel = () => {
         </div>
         <button
           className={styles.closeButton}
+          aria-label={t("overlay.close", "Close")}
           onMouseDown={(e) => { e.stopPropagation(); endDrag(); }}
           onClick={(e) => {
             e.stopPropagation();
@@ -242,7 +243,7 @@ export const MetroStudioPanel = () => {
       {(phase === 1 || phase === 2) && (
         <div className={styles.rotationHints}>
           <div>{t("overlay.rotationCoarse", "Q / E  ·  45° counterclockwise / clockwise")}</div>
-          <div>{t("overlay.rotationFine", "Shift + scroll  ·  ↑ 2.5° counterclockwise / ↓ 2.5° clockwise")}</div>
+          <div>{t("overlay.rotationFine", "Shift + scroll  ·  ↑ {0}° counterclockwise / ↓ {0}° clockwise", 2.5)}</div>
         </div>
       )}
 
@@ -254,6 +255,7 @@ export const MetroStudioPanel = () => {
                 `validation.${validationCode}`,
                 validationCode,
                 validationNumber,
+                exitMaxDistance,
               )}`}
         </div>
       )}

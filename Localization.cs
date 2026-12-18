@@ -66,26 +66,37 @@ namespace MetroStudio
             var manager = GameManager.instance?.localizationManager;
             if (manager == null) return;
 
-            foreach (var pair in Texts)
-            {
-                var prefixed = new Dictionary<string, string>(pair.Value.Count);
-                foreach (var entry in pair.Value)
-                    prefixed[Prefix + entry.Key] = entry.Value;
-                manager.AddSource(pair.Key, new MemorySource(prefixed));
-            }
-
-            // Options labels under every game locale; the source itself
-            // picks the matching Lang file (or en-US) per locale.
             var locales = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Fallback };
+            // Prefer the game's actual locale ID and fill any missing UI keys
+            // from English before registering the dictionary.
             foreach (var locale in manager.GetSupportedLocales()) locales.Add(locale);
             foreach (var locale in Texts.Keys) locales.Add(locale);
             foreach (var locale in locales)
+            {
+                var prefixed = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (Texts.TryGetValue(Fallback, out var fallback))
+                    foreach (var entry in fallback)
+                        prefixed[Prefix + entry.Key] = entry.Value;
+                if (Texts.TryGetValue(CatalogLocale(locale), out var translated))
+                    foreach (var entry in translated)
+                        prefixed[Prefix + entry.Key] = entry.Value;
+                manager.AddSource(locale, new MemorySource(prefixed));
                 manager.AddSource(locale, new OptionsLabels(setting, locale));
+            }
+        }
+
+        private static string CatalogLocale(string locale)
+        {
+            // CS2 uses zh-HANS; accept the conventional equivalent ID without
+            // mapping Traditional Chinese or other Portuguese variants to it.
+            return string.Equals(locale, "zh-CN", StringComparison.OrdinalIgnoreCase)
+                ? "zh-HANS"
+                : locale;
         }
 
         private static string Text(string locale, string key)
         {
-            if (Texts.TryGetValue(locale, out var texts)
+            if (Texts.TryGetValue(CatalogLocale(locale), out var texts)
                 && texts.TryGetValue(key, out var value))
                 return value;
             if (Texts.TryGetValue(Fallback, out var fallback)
