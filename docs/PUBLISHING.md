@@ -1,29 +1,24 @@
 # Paradox Mods publication checklist (0.1.0)
 
-Metro Studio is a code mod. It uses game visuals by default. The optional
-2 m Type 1 FBX and textures are not part of the code distribution. To offer
-the Korean entrance publicly, publish the already saved BuildingPrefab from
-the Asset Editor as a separate optional asset, with its Clip Surface attached
-and internal name `MetroExitType1_4m` unchanged. Do not upload the editable FBX
-as the installable asset, and do not add it as a mandatory dependency.
+[Metro Studio] (172726) and the [Korean Type 1 entrance](https://mods.paradoxplaza.com/mods/172729/Windows) (172729) are separate listings. The code mod lists Anarchy (74604), Asset Icon Library (79634), and the entrance pack (172729) as required dependencies. The entrance pack must not depend on the code mod.
 
-1. On Windows, sign in to Paradox Mods in Cities: Skylines II, install the
-   official modding toolchain in Options → Modding, and then close the game.
-   Check that `GameVersion` in the publish metadata matches the version tested.
-2. From the repository root run `npm --prefix UI ci`, then
-   `dotnet build -c Release -t:Rebuild`. The Release build bundles the UI
-   after SDK deployment. Do not continue if any step fails.
-3. With the optional Type 1 asset disabled, use a copy of a save and verify
-   that the toolbar and overlay load, the test-only options are absent, and
-   that a new multi-platform station can be built with default visuals. With
-   Type 1 enabled, verify the preserved appearance and transfers. Close CS2.
-4. In Visual Studio, right-click MetroStudio and select Publish →
-   PublishNewMod, or run `dotnet publish -c Release -p:PublishProfile=PublishNewMod`
-   from the repository root. Check the listing dependencies and first-upload
-   visibility on Paradox Mods; use the listing controls to make it public if
-   it starts private. Do not run the first-upload profile twice.
-5. Record the returned ModId in Properties/PublishConfiguration.xml, verify
-   version 0.1.0 and both dependencies on the live listing, and use
-   PublishNewVersion for subsequent updates.
+## Apply a dependency-only change
+
+1. On the Paradox Mods listing for mod 172726, edit its required dependencies and add 172729. Keep the existing two dependencies. This preserves separately edited listing copy and does not require a new build.
+2. Reload the listing and verify that all three dependencies are present. Keep `<ModId Value="172726" />` and the dependency IDs in `Properties/PublishConfiguration.xml` in sync with the listing.
+
+## Validate before opening the release
+
+1. Keep the original saved asset as a backup. In a test playset with only the downloaded version of the asset active, confirm the 2 m Type 1 model appears and the stairs are visible on terrain. In a separate test, verify the game visuals fallback with the Type 1 prefab absent.
+2. Test a new multi-platform station, entrances, and underground transfers in a copy of a save. Confirm the required asset is available to users before making the code mod public.
+3. Asset maintainers must preserve the exact internal prefab name `MetroExitType1_4m` and its bound Clip Surface.
+
+## Publish a new code version
+
+1. On Windows, install the official modding toolchain in Options → Modding.
+2. From the repository root run `npm --prefix UI ci`, then `dotnet build -c Release -t:Rebuild`. Stop on the first failure.
+3. For new packages on the existing listing use `dotnet publish -c Release -p:PublishProfile=PublishNewVersion`, with the appropriate new version. Do not use `PublishNewMod` for the existing listing.
+
+[Metro Studio]: https://mods.paradoxplaza.com/mods/172726/Windows
 
 [Official code-mod publication overview](https://www.paradoxinteractive.com/games/cities-skylines-ii/modding/dev-diary-3-code-modding)
