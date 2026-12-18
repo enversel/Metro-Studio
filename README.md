@@ -52,9 +52,19 @@ Brazilian Portuguese, Russian, and Simplified Chinese. Missing translations
 fall back to English. This does not translate textures on the Type 1
 asset. See [the localization glossary](docs/LOCALIZATION.md).
 
-## License
+## License and acknowledgments / 라이선스 및 감사의 말
 
-GPL-3.0. See [LICENSE](LICENSE).
+Metro Studio is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) for the full text.
+
+개발 중 공개 코드와 설계를 참고할 수 있도록 해주신 아래 프로젝트의 제작자분들께 감사드립니다.
+
+Thanks to the authors of these projects for sharing their code and designs as development references:
+
+- [Placemaker](https://github.com/jackwrichards/placemaker) (GPL-3.0)
+- [Parking Lot Tool](https://github.com/KruemelGames/ParkingLotTool) (GPL-3.0)
+- [Road Builder](https://github.com/JadHajjar/RoadBuilder-CSII) (MIT)
+
+These projects are credited as references, not listed as Metro Studio runtime dependencies. 위 모드들은 개발 참고 자료이며, Metro Studio의 필수 의존성이 아닙니다.
 
 ## Building (local test)
 
