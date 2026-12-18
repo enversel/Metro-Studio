@@ -22,10 +22,7 @@ transfer without coming back to the surface.
   tests also supplied the station after replacing the pipe with a run laid at
   **−30 m**. Check that the station shows actual water consumption and sewage
   treatment. A snap preview alone does not prove the connection.
-- **Optional entrance model:** The code mod works with the default game assets.
-  The [2 m Type 1 entrance](docs/TYPE1_VISUAL.md) is a separate asset and is
-  not included. Its stair opening clears terrain, but does not remove
-  existing paths or sidewalks. Leave the stair opening off their surface.
+- **Korean entrance model:** The [2 m Type 1 entrance](https://mods.paradoxplaza.com/mods/172729/Windows) is distributed separately as a required Paradox Mods dependency. Its stair opening clears terrain, but does not remove existing paths or sidewalks. Leave the stair opening off their surface. See [placement and fallback behavior](docs/TYPE1_VISUAL.md).
 
 ### 출입구 배치 안내
 
@@ -38,10 +35,11 @@ transfer without coming back to the surface.
 
 Version **0.1.0** uses [Anarchy](https://mods.paradoxplaza.com/mods/74604/Windows)
 for placement and lists [Asset Icon Library](https://mods.paradoxplaza.com/mods/79634/Windows)
-as a release dependency. Enable Anarchy when building. Four entrances and
+and the [Korean Type 1 entrance](https://mods.paradoxplaza.com/mods/172729/Windows)
+as release dependencies. Enable Anarchy when building. Four entrances and
 underground transfers were verified in-game on the release candidate.
 The terrain opening, reduced sign brightness, and decorative prop cleanup
-apply to eligible new entrances with the optional Type 1 visual.
+apply to eligible new entrances with the Type 1 visual.
 
 See [the field validation notes](docs/FIELD-VALIDATION-0fdfb75.md) for the
 tested cases and [the design notes](docs/DESIGN.md) for the original plan.
@@ -51,7 +49,7 @@ tested cases and [the design notes](docs/DESIGN.md) for the original plan.
 The toolbar, builder overlay, validation messages, and mod options follow the
 game language: English, German, Spanish, French, Japanese, Korean, Polish,
 Brazilian Portuguese, Russian, and Simplified Chinese. Missing translations
-fall back to English. This does not translate textures on the optional Type 1
+fall back to English. This does not translate textures on the Type 1
 asset. See [the localization glossary](docs/LOCALIZATION.md).
 
 ## License
