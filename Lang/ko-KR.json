@@ -35,6 +35,8 @@
   "settings.DepthStart.desc": "지하 1번 플랫폼의 깊이입니다. 이후 플랫폼은 층 간격만큼 깊어집니다.",
   "settings.DepthStep.label": "플랫폼 층 간격 (m)",
   "settings.DepthStep.desc": "지하 플랫폼 층 사이의 수직 거리입니다.",
+  "settings.PedestrianBayProbe.label": "전용 보행 구간 (테스트)",
+  "settings.PedestrianBayProbe.desc": "평평한 빈 땅에 출입구를 지을 때 계단을 피해 네 면을 포장합니다. 기존 도로나 보행로는 바꾸지 않습니다.",
   "settings.MaxExits.label": "최대 출구 수",
   "settings.MaxExits.desc": "한 역이 가질 수 있는 가장 큰 출구 번호입니다.",
   "settings.ShaftClearance.label": "환승 샤프트 이격 거리 (m)",

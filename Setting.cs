@@ -31,6 +31,9 @@ namespace MetroStudio
         {
         }
 
+        [SettingsUISection(TabGeneral, GroupStation)]
+        public bool PedestrianBayProbe { get; set; }
+
         /// <summary>Maximum distance from an exit to its nearest platform, metres.</summary>
         [SettingsUISection(TabGeneral, GroupStation)]
         [SettingsUISlider(min = 50, max = 500, step = 10, scalarMultiplier = 1)]
@@ -90,6 +93,7 @@ namespace MetroStudio
             DepthStep = 10;
             VanillaB1Probe = false;
             VanillaB1CloneProbe = false;
+            PedestrianBayProbe = false;
             MaxExits = 12;
             ShaftClearance = 8;
             CostMultiplierPercent = 100;

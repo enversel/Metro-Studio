@@ -35,6 +35,8 @@
   "settings.DepthStart.desc": "Depth of underground platform 1. Later platforms go deeper by the level spacing.",
   "settings.DepthStep.label": "Platform level spacing (m)",
   "settings.DepthStep.desc": "Vertical distance between underground platform levels.",
+  "settings.PedestrianBayProbe.label": "Dedicated entrance paving (test)",
+  "settings.PedestrianBayProbe.desc": "Paves around the stairs on level clear ground. Does not change existing roads or paths.",
   "settings.MaxExits.label": "Maximum exits",
   "settings.MaxExits.desc": "Highest exit number a station may have.",
   "settings.ShaftClearance.label": "Transfer shaft clearance (m)",

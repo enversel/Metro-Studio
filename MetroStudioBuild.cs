@@ -315,6 +315,7 @@ namespace MetroStudio
 
             _groupId = (int)(DateTime.UtcNow.Ticks & 0x7fffffff);
             _definitions.Clear();
+            _pedestrianBayBounds.Clear();
             BuilderState.ClearBuilt();
             BuilderState.Building = true;
             BuilderState.BuildDone = false;
@@ -328,7 +329,11 @@ namespace MetroStudio
                     var exit = _expectedObjects[i];
                     EmitObject(exit.Prefab, exit.Origin, exit.Angle);
                     if (_shaftC2 && exit.Prefab == clones.AlignedExitPrefab)
+                    {
                         EmitTypeOneExitClip(clones.TypeOneExitClip, exit.Prefab, exit.Origin, exit.Angle);
+                        TryEmitPedestrianBay(clones.TypeOneExitClip, clones.TypeOneLayout,
+                            exit.Prefab, exit.Origin, exit.Angle, i - StreetIndex + 1);
+                    }
                 }
                 var ownership = new OwnerDefinition
                 {
@@ -712,7 +717,12 @@ namespace MetroStudio
                                 World.GetOrCreateSystemManaged<RoadAccessAuditSystem>()
                                     .CheckAfterApply(e, NativeExitRoad(e), _groupId,
                                         index - StreetIndex + 1);
-                                if (_shaftC2) AuditTypeOneExitClip(e, index - StreetIndex + 1);
+                                if (_shaftC2)
+                                {
+                                    AuditTypeOneExitClip(e, index - StreetIndex + 1);
+                                    AuditTypeOneEmission(e, index - StreetIndex + 1);
+                                    AuditPedestrianBay(e, index - StreetIndex + 1);
+                                }
                             }
                             else if (_vanillaProbe && index == 0)
                                 World.GetOrCreateSystemManaged<RoadAccessAuditSystem>()
