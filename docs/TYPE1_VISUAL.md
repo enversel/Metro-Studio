@@ -1,77 +1,24 @@
-# 1형 출입구 연결 (선택 에셋)
+# 2 m Type 1 entrance (optional)
 
-이 모드는 원본 FBX를 직접 읽지 않는다. [공식 Asset Importer 안내](https://www.paradoxinteractive.com/games/cities-skylines-ii/news/adding-custom-assets)에 따라 **로컬에서 한 번** 등록한다. 에셋 파일은 저장소에 포함하지 않는다.
+The code mod is playable without this separately distributed asset. It does
+not directly read the FBX. Use the CS2 Asset Importer with the final
+original-color Type 1 package, select the Building preset, and save the
+BuildingPrefab under the exact internal name `MetroExitType1_4m`.
+The name is historical; the validated model is about 2 m wide by 8.7 m long.
 
-1. 라이언 → Metro Studio - 4m 출입구 모델 → Type1에서 `MetroExitType1_4m.fbx`와 같은 이름의 BaseColor, Normal, MaskMap, Emissive PNG를 빈 전용 폴더에 둔다. GLB·blend는 가져오지 않는다.
-2. 에디터 → Asset Importer에서 Project Root는 상위 폴더, Assets Folder는 전용 폴더, Prefab Preset은 Building으로 설정한다. 장식이나 개별 프롭이 아니라 기둥 간판과 유리를 포함한 **본체 메시**로 가져온다. 유리·야간 발광·마스크 채널과 LOD를 확인한다.
-3. 에셋 내부 BuildingPrefab 이름을 정확히 `MetroExitType1_4m`으로 저장한다. 표시명 변경만으로는 부족하다. 지면은 Blender Z=0, 정면은 −Y, 폭은 X축 4 m다. 중심 피벗과 계단 입구 위치를 검토하고 일반 상태에서 보이는 기본 메시를 둔다. 로컬 에셋을 활성화하고 게임을 완전히 재시작한다. 도시에 별도 건물을 배치할 필요는 없다.
-4. MetroStudio.Mod.log의 `[exit visual] Type1`은 등록 시 메시 선택 성공, `not loaded`는 이름 또는 로드 순서 문제, `incompatible mesh slots`는 비어 있는 메시·상태 제약·부모 슬롯 불일치를 뜻한다. 실패하면 기존 외형을 사용한다. 실행 중 재교체하지 않는다.
-5. 복사한 저장본에서 기존 출입구와 신설 출입구의 선택·회전·확대/축소·주야간·간판·계단과 보행 시작점의 정렬을 확인한다. 평행/수직 양방향 통행, 환승, 저장 후 재시작도 대조한다. 기존 장식과의 겹침, 지면 가림, 선택 범위는 게임 검증이 필요하다.
+Draw one **Clip Surface** inside the stair opening, bind it to the building,
+and save the building prefab locally with the clip attached. Re-place it once
+in the editor to confirm the clip is carried with it. Restart the game after
+enabling the asset. No separate placement in the city is needed.
 
-기존 출입구의 저장용 ID·기능·부지·하위 오브젝트·보행 연결은 유지한다. 4 m는 외형 폭이지 게임 내 부지 폭의 변경이 아니다. 기본 플랫폼과 비교용 B1 역 본체에는 적용하지 않는다.
+For new independent-shaft entrances the mod aligns the model with the
+placement outline, removes stock decorative props and scales Type 1 sign
+emission to 10%. It attaches the authored terrain clip to the entrance without
+changing existing streets, pedestrian paths, utility lines or saved entrances.
+**A road/path mesh can still hide the stairs.** To keep them visible, place
+the opening on terrain next to the path, not over it. If the visual prefab
+is missing or incompatible, the mod uses the base-game appearance.
 
-## 테스트 브랜치: 계단 지형 잘라내기
-
-에디터에서 가져온 건물에 **Clip Surface 하나**를 하위 영역으로 붙여 로컬 저장한다.
-계단 개구부 안쪽만 볼록한 다각형(권장: 사각형)으로 그리고, 바깥 인도는 넣지 않는다.
-빈 땅의 테스트 구멍은 건물에 붙이지 않는다. 빨간 편집 표시는 선택을 해제하고 확인한다.
-원래 에셋을 다른 곳에 새로 놓아도 구멍이 같이 생기면 저장된 하위 영역이다.
-
-건물 내부 프리팹 이름은 현재 모드가 읽는 `MetroExitType1_4m`로 유지한다.
-모드에서 외형이 로드된 경우에만, 새 독립 샤프트 출입구의 위치와 회전으로
-그 영역을 배치하고 출입구 자체에 소유권을 붙인다. 지정 영역이 없거나 모델 폭을
-넘으면 자르지 않는다. 기존 역을 수정하거나 도로·보행 경로를 새로 만들지 않는다.
-
-복사한 저장본에서 평지 안쪽의 출입구 두 개를 서로 다른 방향으로 설치한다.
-`[exit clip] donor ready`와 각 출입구의 `ownedClips=1`을 찾는다.
-실제로 계단이 보이는지, 바깥 인도를 자르지 않는지, 시민 통행이 유지되는지 확인한다.
-그 후 저장·불러오기, 출입구 철거 뒤 땅 복구, 모드가 전용 에셋 없이 평소처럼
-지어지는지도 확인한다. 현재 Windows 게임 SDK 빌드·인게임은 미검증이다.
-
-## 2 m Type1 외형 정렬 테스트
-
-독립 샤프트의 새 2 m 1형 출입구에는 새 프리팹 ID를 사용한다. 기존
-출입구의 메시와 이미 저장된 Clip Surface는 이동시키지 않는다.
-`8ffd0ce` 실게임 로그는 네 출입구 모두 `ownedClips=1`을 확인했으며,
-설치와 철거, 시민 출입·환승, 전기·상하수도는 플레이어가 확인했다.
-
-새 프리팹의 노란 박스는 등록된 Type1 메시의 실제 범위(폭 약 2 m,
-길이 약 8.7 m)를 따른다. 회전한 모델의 짧은 쪽 입구 끝과 계단의
-Clip Surface를 기존 보행 시작점과 일치시키며, 보행 경로나 인입
-위치를 변경하지 않는다. 검증된 2 m 형상과 맞지 않는 기증 에셋은
-바닐라로 대체한다. 단일 입구 B1 비교 경로의 바닐라 외형은 유지한다.
-
-기본역의 `FenceResidentialLow02` 장식 울타리만 신규 프리팹에서 제외한다.
-계단 난간과 보행·인입은 건드리지 않는다. 외형의 발광 매핑만 복제해서
-이 테스트 브랜치에서는 강도를 10%로 설정한다. 원본 로컬 에셋과 유리·텍스처는 바꾸지 않는다.
-`[exit visual] emission scale=0.10` 로그가 없으면 원래 발광값일 수 있다.
-
-게임을 완전히 재시작하고 복사한 세이브에 새 2플랫폼 역과 평행/수직
-출입구를 지어, 노란 박스의 폭·길이·방향·중심, 실제 입구와 계단,
-울타리 제거 및 야간 간판을 대조한다. `[exit visual] aligned`,
-`[station decor]`, `[exit visual] emission scale=0.10`, 각 출구
-`ownedClips=1`도 확인한다. 시민 통행, 저장·불러오기, 철거시 지면 복구가
-유지되어야 한다. 선택 하이라이트는 모델 외형이 아니라 여전히 기본
-건물의 기능상 부지를 포함할 수 있다.
-
-배치 중 Q/E는 45°씩, Shift+휠 위/아래는 반시계/시계로 2.5°씩
-회전한다. 같은 방향으로 빠르게 여러 눈금 돌려 각도가 누적되는지,
-Shift를 떼면 휠이 카메라 확대·축소로 돌아오는지, UI 위나 확정 단계에서는
-조작이 배치 회전에 먹지 않는지도 확인한다.
-
-
-## 전용 보행 구간 통합 테스트
-
-이 브랜치는 기본역 장식 프롭 제거, 간판 발광 원본의 10%, 선택 가능한
-전용 포장을 함께 시험한다. 원본 로컬 에셋과 기존 보행 경로는 변경하지
-않는다. 설정 → 모드 → Metro Studio → **전용 보행 구간 (테스트)**를 켠다.
-
-새 독립 샤프트 역의 정렬된 2m 출입구를 평평한 빈 땅에 놓으면 네 면에
-포장을 붙이고, 모델과 계단 구멍 자리는 포장이 덮지 않는다. 보행 여유는
-한 쪽당 1.8m다. 기존 도로·보행로·건물과 겹치거나 경사가 크면 포장만
-생략한다. 포장 외형 시험이며 전용 통과 보행 네트워크는 추가하지 않는다.
-시민은 기존 역 보행 경로와 근처 보행로 연결을 사용한다.
-
-네 포장이 저장 후 유지되는지, 출입구를 철거하면 포장과 계단 구멍이
-함께 사라지는지 확인한다. 로그의 [pedestrian bay] ownedPaving=4와
-[exit emission] rendererPeak로 포장 소유와 간판 발광을 대조한다.
+Useful log entries: `[exit visual]`, `[exit clip]` with `ownedClips=1`,
+and `[exit emission]`. The 0.1.0 candidate verified readable signs, no
+stock benches or lamps, and functioning entrances and transfers at all four exits.

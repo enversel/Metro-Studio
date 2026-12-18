@@ -35,8 +35,6 @@
   "settings.DepthStart.desc": "지하 1번 플랫폼의 깊이입니다. 이후 플랫폼은 층 간격만큼 깊어집니다.",
   "settings.DepthStep.label": "플랫폼 층 간격 (m)",
   "settings.DepthStep.desc": "지하 플랫폼 층 사이의 수직 거리입니다.",
-  "settings.PedestrianBayProbe.label": "전용 보행 구간 (테스트)",
-  "settings.PedestrianBayProbe.desc": "평평한 빈 땅에 출입구를 지을 때 계단을 피해 네 면을 포장합니다. 기존 도로나 보행로는 바꾸지 않습니다.",
   "settings.MaxExits.label": "최대 출구 수",
   "settings.MaxExits.desc": "한 역이 가질 수 있는 가장 큰 출구 번호입니다.",
   "settings.ShaftClearance.label": "환승 샤프트 이격 거리 (m)",
@@ -66,8 +64,6 @@
   "diag.builtTitle": "건설 후 보행 노드 검사 (시민 이용 미검증)",
   "diag.allConnected": "모든 출구–플랫폼 연결이 표시됐어요. 시민 이용은 별도 확인이 필요해요.",
   "diag.someBroken": "검사에서 일부 출구–플랫폼 연결을 찾지 못했어요 (3D에서 빨간색).",
-  "settings.VanillaB1Probe.label": "바닐라 B1 비교 테스트",
-  "settings.VanillaB1Probe.desc": "-20m 지하 플랫폼 하나를 바닐라 역으로 건설합니다. 계획한 추가 출구·통로는 건설하지 않습니다.",
   "overlay.probeDone": "바닐라 B1 역을 배치했어요. 도로·전기·상하수도와 실제 승하차를 확인해 주세요.",
   "overlay.buildPartial": "일부 부품만 건설됐어요. 로그를 확인하고, 다시 시도하려면 테스트 세이브를 불러오세요.",
   "overlay.assetUnavailable": "필수 프리팹 또는 지형 높이를 확인하지 못해 건설을 중단했어요. 로그를 확인해 주세요.",
@@ -77,8 +73,6 @@
   "overlay.placementRejected": "게임의 배치 검사에서 막혀 건설하지 않았어요. 모드 로그에서 [placement check]를 확인해 주세요.",
   "overlay.splitB1Preview": "게임이 출입구 또는 승강장 연결을 만들지 못해 건설하지 않았어요. 로그를 확인해 주세요.",
   "overlay.probePlan": "B1 비교 테스트에는 깊이 -20m의 지하 플랫폼이 정확히 하나 필요해요.",
-  "settings.VanillaB1CloneProbe.label": "바닐라 B1 비교에 복제본 사용",
-  "settings.VanillaB1CloneProbe.desc": "바닐라 B1 비교 테스트가 켜진 경우에만, 원본 대신 구성은 그대로인 이름만 다른 역 프리팹을 배치합니다.",
   "overlay.doneManualUtilities": "역을 지었어요. 저전압 지중 전력선과 상·하수도 겸용관으로 샤프트 코어를 도시 설비망에 연결해 주세요.",
   "overlay.doneNoRoad": "역을 지었지만 게임이 주 출입구를 아직 도로에 연결하지 않았어요. 전기·상하수도와 보행자 이용을 확인해 주세요."
 }

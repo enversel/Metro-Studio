@@ -237,34 +237,6 @@ namespace MetroStudio
 
         // Conservative additional guard for extended links, including Anarchy.
         // Reject overlapping building bounds and any intervening car lane.
-        // Read-only conservative bounds test for the optional paving.
-        internal bool IsPedestrianBayClear(float2 min, float2 max)
-        {
-            using var netHits = new NativeList<Entity>(8, Allocator.Temp);
-            var net = _netSearch.GetNetSearchTree(true, out var netDeps);
-            netDeps.Complete();
-            var query = new EntityIterator { Bounds = new Bounds2(min, max), Results = netHits };
-            net.Iterate(ref query);
-            for (int i = 0; i < netHits.Length; ++i)
-            {
-                var e = netHits[i];
-                if (_em.HasComponent<Edge>(e) && !_em.HasComponent<Temp>(e)
-                    && !_em.HasComponent<Deleted>(e) && !IsTunnel(e)) return false;
-            }
-            using var props = new NativeList<Entity>(8, Allocator.Temp);
-            var objects = _objects.GetStaticSearchTree(true, out var objDeps);
-            objDeps.Complete();
-            query.Results = props;
-            objects.Iterate(ref query);
-            for (int i = 0; i < props.Length; ++i)
-            {
-                var e = props[i];
-                if (_em.HasComponent<Building>(e) && !_em.HasComponent<Temp>(e)
-                    && !_em.HasComponent<Deleted>(e)) return false;
-            }
-            return true;
-        }
-
         private bool ClearSurface(float3 a, float3 b, NativeList<Entity> nearby)
         {
             for (int i = 0; i < nearby.Length; i++)

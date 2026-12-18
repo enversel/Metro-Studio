@@ -19,7 +19,7 @@ namespace MetroStudio
         internal void PlanStreetCourses()
         {
             _streetPreview.Clear();
-            if (Mod.Settings?.VanillaB1Probe == true) return;
+            if (ReleaseDiagnostics.VanillaB1) return;
             foreach (var exit in BuilderState.Exits.Exits)
             {
 

@@ -314,7 +314,7 @@ namespace MetroStudio
             BuilderState.GhostExitDistance = -1;
 
             bool probePlatform = BuilderState.Phase == MetroStudioUISystem.PhasePlatform
-                && Mod.Settings?.VanillaB1Probe == true;
+                && ReleaseDiagnostics.VanillaB1;
             if (probePlatform)
             {
                 var prefab = FindPrefab("SubwayStation01");

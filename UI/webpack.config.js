@@ -6,7 +6,8 @@ const MOD = require("./mod.json");
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 
 const CSII_USERDATAPATH = process.env.CSII_USERDATAPATH;
-if (!CSII_USERDATAPATH) {
+const RELEASE_OUTPUT = process.env.METRO_STUDIO_UI_OUTPUT;
+if (!CSII_USERDATAPATH && !RELEASE_OUTPUT) {
   throw "CSII_USERDATAPATH environment variable is not set, ensure the CSII Modding Toolchain is installed correctly";
 }
 
@@ -68,7 +69,7 @@ module.exports = {
     },
   },
   output: {
-    path: path.resolve(__dirname, OUTPUT_DIR),
+    path: RELEASE_OUTPUT ? path.resolve(RELEASE_OUTPUT) : path.resolve(__dirname, OUTPUT_DIR),
     library: {
       type: "module",
     },

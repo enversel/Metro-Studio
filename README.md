@@ -22,9 +22,10 @@ transfer without coming back to the surface.
   tests also supplied the station after replacing the pipe with a run laid at
   **−30 m**. Check that the station shows actual water consumption and sewage
   treatment. A snap preview alone does not prove the connection.
-- **Optional entrance model:** The default exit uses game assets. To use the
-  [4 m Type 1 custom entrance](docs/TYPE1_VISUAL.md), import the asset locally
-  first. The custom asset is not bundled with this repository.
+- **Optional entrance model:** The code mod works with the default game assets.
+  The [2 m Type 1 entrance](docs/TYPE1_VISUAL.md) is a separate asset and is
+  not included. Its stair opening clears terrain, but does not remove
+  existing paths or sidewalks. Leave the stair opening off their surface.
 
 ### 출입구 배치 안내
 
@@ -35,12 +36,12 @@ transfer without coming back to the surface.
 
 ## Status and dependencies
 
-Use **Anarchy** for overlapping placement where the base game would reject
-station parts. The previously verified independent-shaft layout supports
-street access and underground transfers. The current utility test verified
-full power, fresh water, and sewage service on a core with no road connection.
-Simultaneous use of all four exits in the latest layout and rendering with the
-optional Type 1 asset still need to be checked in-game.
+Version **0.1.0** uses [Anarchy](https://mods.paradoxplaza.com/mods/74604/Windows)
+for placement and lists [Asset Icon Library](https://mods.paradoxplaza.com/mods/79634/Windows)
+as a release dependency. Enable Anarchy when building. Four entrances and
+underground transfers were verified in-game on the release candidate.
+The terrain opening, reduced sign brightness, and decorative prop cleanup
+apply to eligible new entrances with the optional Type 1 visual.
 
 See [the field validation notes](docs/FIELD-VALIDATION-0fdfb75.md) for the
 tested cases and [the design notes](docs/DESIGN.md) for the original plan.
@@ -93,3 +94,5 @@ loads. Always run `npm run build` in `UI/` **after**
 `dotnet build`, never before it.
 Close the game before rebuilding, or the DLL in the Mods folder is
 locked and the deploy copy fails.
+
+For the release build and Paradox Mods checklist, see [Publishing 0.1.0](docs/PUBLISHING.md).

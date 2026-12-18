@@ -31,9 +31,6 @@ namespace MetroStudio
         {
         }
 
-        [SettingsUISection(TabGeneral, GroupStation)]
-        public bool PedestrianBayProbe { get; set; }
-
         /// <summary>Maximum distance from an exit to its nearest platform, metres.</summary>
         [SettingsUISection(TabGeneral, GroupStation)]
         [SettingsUISlider(min = 50, max = 500, step = 10, scalarMultiplier = 1)]
@@ -48,14 +45,6 @@ namespace MetroStudio
         [SettingsUISection(TabGeneral, GroupStation)]
         [SettingsUISlider(min = 10, max = 20, step = 5, scalarMultiplier = 1)]
         public int DepthStep { get; set; } = 10;
-
-        /// <summary>Build only one untouched vanilla -20 m station as a diagnostic control.</summary>
-        [SettingsUISection(TabGeneral, GroupStation)]
-        public bool VanillaB1Probe { get; set; }
-
-        /// <summary>Use an unchanged named clone for the B1 comparison.</summary>
-        [SettingsUISection(TabGeneral, GroupStation)]
-        public bool VanillaB1CloneProbe { get; set; }
 
         /// <summary>Maximum number of numbered exits per station.</summary>
         [SettingsUISection(TabGeneral, GroupStation)]
@@ -91,9 +80,6 @@ namespace MetroStudio
             ExitMaxDistance = 200;
             DepthStart = -20;
             DepthStep = 10;
-            VanillaB1Probe = false;
-            VanillaB1CloneProbe = false;
-            PedestrianBayProbe = false;
             MaxExits = 12;
             ShaftClearance = 8;
             CostMultiplierPercent = 100;

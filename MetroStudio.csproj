@@ -84,4 +84,13 @@
 
 	<Import Project="$(CS2ToolPath)\Mod.targets" />
 
+	<!-- Release builds may bundle UI after the SDK has deployed the DLL.
+	     Run npm ci in UI first. Dev builds can still bundle UI manually. -->
+	<Target Name="BuildMetroStudioReleaseUI" AfterTargets="DeployWIP"
+	        Condition="'$(Configuration)' == 'Release'">
+		<Exec Command="npm run build" WorkingDirectory="$(MSBuildProjectDirectory)\UI"
+		      EnvironmentVariables="METRO_STUDIO_UI_OUTPUT=$(DeployDir)" />
+		<Error Condition="!Exists('$(DeployDir)/MetroStudio.mjs') Or !Exists('$(DeployDir)/MetroStudio.css')"
+		       Text="Metro Studio UI is missing from the deployed release; do not publish." />
+	</Target>
 </Project>

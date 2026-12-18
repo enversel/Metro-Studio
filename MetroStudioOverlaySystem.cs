@@ -157,7 +157,7 @@ namespace MetroStudio
             var clones = World.GetExistingSystemManaged<StationClonePrefabSystem>();
             var layout = clones == null ? default : clones.TypeOneLayout;
             bool split = MetroStudioToolSystem.IsSplitB1PlatformPlan();
-            if (Mod.Settings?.VanillaB1Probe == true) layout = default;
+            if (ReleaseDiagnostics.VanillaB1) layout = default;
             foreach (var e in BuilderState.Exits.Exits)
             {
                 var centre = new float3((float)e.X, (float)e.GroundY + 0.6f, (float)e.Z);
@@ -216,7 +216,7 @@ namespace MetroStudio
 
         private void DrawStreetCourses(OverlayRenderSystem.Buffer buffer, float w)
         {
-            if (Mod.Settings?.VanillaB1Probe == true ||
+            if (ReleaseDiagnostics.VanillaB1 ||
                 (BuilderState.Plan.TotalCount < 2 && BuilderState.Exits.Count < 2)) return;
             var tool = World.GetExistingSystemManaged<MetroStudioToolSystem>();
             if (tool == null) return;
@@ -254,7 +254,7 @@ namespace MetroStudio
             var diag = Core.WalkDiagnostics.Compute(
                 BuilderState.Plan, BuilderState.Exits, station);
             if (platforms.Count == 0) return;
-            if (Mod.Settings?.VanillaB1Probe != true && BuilderState.Exits.Count > 0
+            if (!ReleaseDiagnostics.VanillaB1 && BuilderState.Exits.Count > 0
                 && (platforms.Count > 1 || BuilderState.Exits.Count > 1) && station.HasShaft
                 && DrawSharedShaft(buffer, w, station, platforms))
                 return;

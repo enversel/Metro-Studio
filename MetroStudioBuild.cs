@@ -134,7 +134,7 @@ namespace MetroStudio
             }
 
             var clones = World.GetOrCreateSystemManaged<StationClonePrefabSystem>();
-            _vanillaProbe = Mod.Settings?.VanillaB1Probe == true;
+            _vanillaProbe = ReleaseDiagnostics.VanillaB1;
             var platforms = BuilderState.Plan.Platforms;
             if (_vanillaProbe && (platforms.Count != 1 || platforms[0].Surface
                 || Math.Abs(platforms[0].Depth - UndergroundTrackDepth) > 0.01))
@@ -160,7 +160,7 @@ namespace MetroStudio
                 string mode;
                 if (_vanillaProbe)
                 {
-                    if (Mod.Settings?.VanillaB1CloneProbe == true)
+                    if (ReleaseDiagnostics.VanillaB1Clone)
                     {
                         prefab = clones.IsReady(clones.VanillaB1Clone) ? clones.VanillaB1Clone : Entity.Null;
                         mode = "vanilla-b1-clone";
@@ -315,7 +315,6 @@ namespace MetroStudio
 
             _groupId = (int)(DateTime.UtcNow.Ticks & 0x7fffffff);
             _definitions.Clear();
-            _pedestrianBayBounds.Clear();
             BuilderState.ClearBuilt();
             BuilderState.Building = true;
             BuilderState.BuildDone = false;
@@ -331,8 +330,6 @@ namespace MetroStudio
                     if (_shaftC2 && exit.Prefab == clones.AlignedExitPrefab)
                     {
                         EmitTypeOneExitClip(clones.TypeOneExitClip, exit.Prefab, exit.Origin, exit.Angle);
-                        TryEmitPedestrianBay(clones.TypeOneExitClip, clones.TypeOneLayout,
-                            exit.Prefab, exit.Origin, exit.Angle, i - StreetIndex + 1);
                     }
                 }
                 var ownership = new OwnerDefinition
@@ -721,7 +718,6 @@ namespace MetroStudio
                                 {
                                     AuditTypeOneExitClip(e, index - StreetIndex + 1);
                                     AuditTypeOneEmission(e, index - StreetIndex + 1);
-                                    AuditPedestrianBay(e, index - StreetIndex + 1);
                                 }
                             }
                             else if (_vanillaProbe && index == 0)
