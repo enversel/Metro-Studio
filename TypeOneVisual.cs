@@ -1,5 +1,6 @@
 using System;
 using Game.Prefabs;
+using Unity.Mathematics;
 
 namespace MetroStudio
 {
@@ -8,18 +9,59 @@ namespace MetroStudio
         private const string TypeOneName = "MetroExitType1_4m";
 
         internal ObjectSubAreaInfo TypeOneExitClip { get; private set; }
+        internal ExitVisualLayout TypeOneLayout { get; private set; }
+
+        private static bool TryMeasureLayout(BuildingPrefab donor, out ExitVisualLayout layout)
+        {
+            layout = default;
+            if (donor.m_Meshes == null) return false;
+            var min = new float3(float.PositiveInfinity);
+            var max = new float3(float.NegativeInfinity);
+            foreach (var slot in donor.m_Meshes)
+            {
+                if (slot == null || slot.m_IsPlaceholder || slot.m_RequireState != default
+                    || !(slot.m_Mesh is RenderPrefab render)) continue;
+                var bounds = render.bounds;
+                for (int i = 0; i < 8; ++i)
+                {
+                    var c = new float3((i & 1) == 0 ? bounds.min.x : bounds.max.x,
+                        (i & 2) == 0 ? bounds.min.y : bounds.max.y,
+                        (i & 4) == 0 ? bounds.min.z : bounds.max.z);
+                    var p = slot.m_Position + math.rotate(slot.m_Rotation, c);
+                    min = math.min(min, p);
+                    max = math.max(max, p);
+                }
+            }
+            return ExitVisualLayout.TryCreate(min, max, out layout);
+        }
+
+        private void SetTypeOneLayout(BuildingPrefab donor, ExitVisualLayout layout)
+        {
+            TypeOneLayout = layout;
+            TypeOneExitClip = FindTypeOneClip(donor);
+            if (TypeOneExitClip != null)
+                for (int i = 0; i < TypeOneExitClip.m_NodePositions.Length; ++i)
+                    TypeOneExitClip.m_NodePositions[i] = layout.TransformPoint(TypeOneExitClip.m_NodePositions[i]);
+            Mod.log.Info($"[exit visual] aligned width={layout.Width:F2} length={layout.Length:F2} centre={layout.Centre}");
+        }
 
         // Only change an unregistered clone. A reload reuses the same prefab ID;
         // never rewrite live entities or the imported asset's mesh descriptors.
-        private void ApplyTypeOneVisual(BuildingPrefab exit)
+        private void ApplyTypeOneVisual(BuildingPrefab exit, bool align)
         {
             try
             {
                 var donor = FindSource(TypeOneName);
-                if (donor != null && TryCopyVisual(exit, donor))
+                ExitVisualLayout layout = default;
+                if (align && donor != null && !TryMeasureLayout(donor, out layout))
+                {
+                    Mod.log.Warn("[exit visual] unsupported Type1 bounds; using the vanilla footprint");
+                    return;
+                }
+                if (donor != null && TryCopyVisual(exit, donor, layout))
                 {
                     Mod.log.Info($"[exit visual] Type1 {TypeOneName} meshes={exit.m_Meshes.Length}");
-                    TypeOneExitClip = FindTypeOneClip(donor);
+                    if (align) SetTypeOneLayout(donor, layout);
                     return;
                 }
                 Mod.log.Info($"[exit visual] vanilla fallback: {TypeOneName} "
@@ -56,7 +98,63 @@ namespace MetroStudio
             return null;
         }
 
-        private static bool TryCopyVisual(BuildingPrefab exit, BuildingPrefab donor)
+        private static string DimmedExitRenderName(int slot)
+            => "MetroStudio Type1 Dimmed Render " + slot;
+
+        private RenderPrefabBase DimTypeOneRender(RenderPrefabBase original, int slot)
+        {
+            if (!(original is RenderPrefab render) || !render.hasGeometryAsset
+                || !render.TryGet<EmissiveProperties>(out var source) || !source.hasAnyLights)
+                return original;
+
+            var name = DimmedExitRenderName(slot);
+            if (_prefabs.TryGetPrefab(new PrefabID(nameof(RenderPrefab), name), out var existing)
+                && existing is RenderPrefab saved)
+                return saved;
+
+            RenderPrefab dim = null;
+            try
+            {
+                dim = (RenderPrefab)render.Clone(name);
+                // Keep the donor's geometry, material and texture assets; only
+                // the emission mapping on this unique mesh prefab changes.
+                if (!dim.hasGeometryAsset || dim.materialCount != render.materialCount
+                    || !dim.TryGet<EmissiveProperties>(out var copy))
+                    throw new InvalidOperationException("render clone lost its asset references");
+                if (source.m_SingleLights != null)
+                {
+                    if (copy.m_SingleLights == null || copy.m_SingleLights.Count != source.m_SingleLights.Count)
+                        throw new InvalidOperationException("single-light mapping was not cloned");
+                    for (int i = 0; i < copy.m_SingleLights.Count; ++i)
+                        if (ReferenceEquals(copy.m_SingleLights[i], source.m_SingleLights[i]))
+                            throw new InvalidOperationException("single-light mapping is shared");
+                }
+                if (source.m_MultiLights != null)
+                {
+                    if (copy.m_MultiLights == null || copy.m_MultiLights.Count != source.m_MultiLights.Count)
+                        throw new InvalidOperationException("multi-light mapping was not cloned");
+                    for (int i = 0; i < copy.m_MultiLights.Count; ++i)
+                        if (ReferenceEquals(copy.m_MultiLights[i], source.m_MultiLights[i]))
+                            throw new InvalidOperationException("multi-light mapping is shared");
+                }
+                if (copy.m_SingleLights != null)
+                    foreach (var light in copy.m_SingleLights) light.intensity *= 0.5f;
+                if (copy.m_MultiLights != null)
+                    foreach (var light in copy.m_MultiLights) light.intensity *= 0.5f;
+                if (!_prefabs.AddPrefab(dim))
+                    throw new InvalidOperationException("render clone registration refused");
+                Mod.log.Info($"[exit visual] emission scale=0.50 slot={slot}");
+                return dim;
+            }
+            catch (Exception ex)
+            {
+                if (dim != null) UnityEngine.Object.Destroy(dim);
+                Mod.log.Warn($"[exit visual] unmodified emission slot={slot}: {ex.Message}");
+                return original;
+            }
+        }
+
+        private bool TryCopyVisual(BuildingPrefab exit, BuildingPrefab donor, ExitVisualLayout layout)
         {
             var meshes = donor.m_Meshes;
             if (meshes == null || meshes.Length == 0) return false;
@@ -82,13 +180,16 @@ namespace MetroStudio
                 copy[i] = new ObjectMeshInfo
                 {
                     m_Mesh = src.m_Mesh,
-                    m_Position = src.m_Position,
-                    m_Rotation = src.m_Rotation,
+                    m_Position = layout.Active ? layout.TransformPoint(src.m_Position) : src.m_Position,
+                    m_Rotation = layout.Active ? math.mul(layout.Rotation, src.m_Rotation) : src.m_Rotation,
                     m_RequireState = src.m_RequireState,
                     m_IsPlaceholder = src.m_IsPlaceholder
                 };
             }
             if (!visible) return false;
+            if (layout.Active)
+                for (int i = 0; i < copy.Length; ++i)
+                    copy[i].m_Mesh = DimTypeOneRender(copy[i].m_Mesh, i);
             exit.m_Meshes = copy;
             return true;
         }

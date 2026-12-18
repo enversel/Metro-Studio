@@ -17,7 +17,7 @@ namespace MetroStudio
     /// Active only while the overlay is open on phase 1 or 2; the UI
     /// system activates/deactivates it. Left click places a record,
     /// right click undoes the last one of the current phase, Q/E
-    /// rotate the heading by the configured step. Normal entrances keep
+    /// rotate the heading 45°, Shift+wheel rotates it 2.5°. Normal entrances keep
     /// the cursor position and heading; only the vanilla control snaps.
     /// Depths/limits live in the pure core; this system only
     /// translates input.
@@ -41,6 +41,7 @@ namespace MetroStudio
         private ProxyAction _rotateRightAction;
         private double _nextLeftRepeat;
         private double _nextRightRepeat;
+        private InputBarrier _wheelZoomBarrier;
         private const double RepeatIntervalSeconds = 0.12;
 
         private RoadSnap _snap;
@@ -112,6 +113,9 @@ namespace MetroStudio
         [Preserve]
         protected override void OnStopRunning()
         {
+            _wheelZoomBarrier?.Dispose();
+            _wheelZoomBarrier = null;
+            _nextLeftRepeat = _nextRightRepeat = 0;
             EnableActions(false);
             requireUnderground = false;
             BuilderState.CursorValid = false;
@@ -171,6 +175,19 @@ namespace MetroStudio
         private void HandleKeys()
         {
             var im = InputManager.instance;
+            bool placement = BuilderState.PanelOpen
+                && (BuilderState.Phase == MetroStudioUISystem.PhasePlatform
+                    || BuilderState.Phase == MetroStudioUISystem.PhaseExit);
+            var keyboard = Keyboard.current;
+            bool useWheel = placement && im != null && im.controlOverWorld
+                && !im.hasInputFieldFocus && keyboard != null
+                && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+            // Scope the barrier to world placement and the camera mouse zoom
+            // only. UI scrolling and ordinary wheel zoom stay available.
+            if (useWheel && _wheelZoomBarrier == null)
+                _wheelZoomBarrier = im.FindAction("Camera", "Zoom")?.CreateBarrier(
+                    "Metro Studio fine rotation", InputManager.DeviceType.Mouse);
+            if (_wheelZoomBarrier != null) _wheelZoomBarrier.blocked = useWheel;
             if (im != null && im.hasInputFieldFocus) return;
 
             // CS2's cancel action fires on right-click too, which is
@@ -189,13 +206,16 @@ namespace MetroStudio
                 return;
             }
 
-            double step = Mod.Settings?.RotationStep ?? Setting.DefaultRotationStep;
+            if (!placement) return;
+            if (useWheel && Mouse.current != null)
+                BuilderState.AngleDeg = PlacementRotation.FromScroll(
+                    BuilderState.AngleDeg, Mouse.current.scroll.ReadValue().y);
             double now = UnityEngine.Time.realtimeSinceStartupAsDouble;
             // First press rotates immediately; holding repeats.
             if (RotateHeld(true, ref _nextLeftRepeat, now))
-                BuilderState.AngleDeg = PlatformPlan.Rotate(BuilderState.AngleDeg, -1, step);
+                BuilderState.AngleDeg = PlatformPlan.Rotate(BuilderState.AngleDeg, -1, PlacementRotation.CoarseStep);
             if (RotateHeld(false, ref _nextRightRepeat, now))
-                BuilderState.AngleDeg = PlatformPlan.Rotate(BuilderState.AngleDeg, +1, step);
+                BuilderState.AngleDeg = PlatformPlan.Rotate(BuilderState.AngleDeg, +1, PlacementRotation.CoarseStep);
         }
 
         private bool RotateHeld(bool left, ref double nextRepeat, double now)

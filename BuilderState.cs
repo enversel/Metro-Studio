@@ -21,7 +21,7 @@ namespace MetroStudio
         /// <summary>Placed exits (phase 2 records; entities come later).</summary>
         public static readonly ExitPlan Exits = new ExitPlan();
 
-        /// <summary>Heading for the next platform, degrees (Q/E).</summary>
+        /// <summary>Heading for the next placement, in degrees.</summary>
         public static double AngleDeg;
 
         // Cursor preview, written by the tool each frame it runs.

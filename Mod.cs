@@ -37,7 +37,6 @@ namespace MetroStudio
             AssetDatabase.global.LoadSettings(
                 nameof(MetroStudio), _setting, new Setting(this));
 
-            _setting.MigrateRotationDefault();
             Localization.Register(_setting);
 
             // Pruned station clones must register before prefab

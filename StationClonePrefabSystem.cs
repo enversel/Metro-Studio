@@ -21,6 +21,7 @@ namespace MetroStudio
     {
         public const string PlatformPrefabName = "MetroStudio Underground Platform";
         public const string ExitPrefabName = "MetroStudio Station Exit";
+        private const string AlignedExitName = "MetroStudio Station Exit Aligned";
         private const string SourceName = "SubwayStation01";
         // Platform body source: the elevated station. Survey
         // 2026-12-15 proved SubwayStation01 has NO platform mesh
@@ -60,6 +61,7 @@ namespace MetroStudio
         /// stations built before depth clones still resolve.</summary>
         public Entity PlatformPrefab { get; private set; }
         public Entity ExitPrefab { get; private set; }
+        public Entity AlignedExitPrefab { get; private set; }
         public Entity AccessB1Root { get; private set; }
         public Entity IndependentShaftCore { get; private set; }
         private static readonly int[] IndependentDepths = { -20, -30, -40, -50 };
@@ -87,7 +89,7 @@ namespace MetroStudio
         private bool _missingNativeTrackLogged;
 
         private bool AllRegistered => PlatformPrefab != Entity.Null && ExitPrefab != Entity.Null
-            && VanillaB1Clone != Entity.Null && _depthClones.Count >= CloneDepths.Length
+            && AlignedExitPrefab != Entity.Null && VanillaB1Clone != Entity.Null && _depthClones.Count >= CloneDepths.Length
             && _nativeDepthClones.Count >= CloneDepths.Length
             && AccessB1Root != Entity.Null && AccessB1Platform != Entity.Null
             && ShaftUpperPlatform != Entity.Null && ShaftLowerPlatform != Entity.Null
@@ -145,6 +147,22 @@ namespace MetroStudio
                     PlatformPrefab = FindExisting(PlatformPrefabName);
                 if (ExitPrefab == Entity.Null)
                     ExitPrefab = FindExisting(ExitPrefabName);
+                if (AlignedExitPrefab == Entity.Null)
+                {
+                    AlignedExitPrefab = FindExisting(AlignedExitName);
+                    if (AlignedExitPrefab != Entity.Null
+                        && _prefabs.TryGetPrefab<BuildingPrefab>(AlignedExitPrefab, out var aligned)
+                        && aligned != null)
+                    {
+                        var donorSource = FindSource(TypeOneName);
+                        if (donorSource != null && TryMeasureLayout(donorSource, out var layout)
+                            && aligned.m_Meshes != null && aligned.m_Meshes.Length > 0
+                            && donorSource.m_Meshes.Length == aligned.m_Meshes.Length
+                            && (aligned.m_Meshes[0].m_Mesh == donorSource.m_Meshes[0].m_Mesh
+                                || NameOf(aligned.m_Meshes[0].m_Mesh) == DimmedExitRenderName(0)))
+                            SetTypeOneLayout(donorSource, layout);
+                    }
+                }
                 if (AccessB1Root == Entity.Null)
                     AccessB1Root = FindExisting(AccessB1RootName);
                 if (AccessB1Platform == Entity.Null)
@@ -216,6 +234,8 @@ namespace MetroStudio
                     }
                 if (ExitPrefab == Entity.Null)
                     ExitPrefab = Register(MakeExitClone(source));
+                if (AlignedExitPrefab == Entity.Null)
+                    AlignedExitPrefab = Register(MakeExitClone(source, align: true));
 
                 // Keep the previous prefab names/definitions for saves, but
                 // never use them for new platforms. Native clones take the
@@ -517,9 +537,9 @@ namespace MetroStudio
         }
 
         /// <summary>Entrance only: no track, no stops, no station.</summary>
-        private BuildingPrefab MakeExitClone(BuildingPrefab source, bool stationRoot = false)
+        private BuildingPrefab MakeExitClone(BuildingPrefab source, bool stationRoot = false, bool align = false)
         {
-            var clone = (BuildingPrefab)source.Clone(stationRoot ? AccessB1RootName : ExitPrefabName);
+            var clone = (BuildingPrefab)source.Clone(stationRoot ? AccessB1RootName : align ? AlignedExitName : ExitPrefabName);
             PruneSubObjects(clone, keep: info =>
                 info.m_Position.y > -10f
                 && NameOf(info.m_Object) != "Integrated Subway Stop - Middle");
@@ -532,8 +552,9 @@ namespace MetroStudio
             clone.Remove<UnlockOnBuild>();
             clone.Remove<ObsoleteIdentifiers>();
             clone.Remove<EffectSource>();
+            RemoveStationPerimeterFences(clone);
             if (stationRoot) return clone;
-            ApplyTypeOneVisual(clone);
+            ApplyTypeOneVisual(clone, align);
             // The platform carries cost/upkeep; exits are free parts
             // of the same station.
             if (clone.TryGet<PlaceableObject>(out var placeable))
@@ -591,6 +612,7 @@ namespace MetroStudio
                 core.Remove<ObjectSubObjects>();
                 core.Remove<ObjectSubNets>();
                 core.Remove<ObjectSubAreas>();
+                RemoveStationPerimeterFences(core);
                 core.Remove<UIObject>();
                 core.Remove<Unlockable>();
                 core.Remove<UnlockOnBuild>();
@@ -649,6 +671,21 @@ namespace MetroStudio
             upgrade.m_UpgradeCost = 0;
             upgrade.m_XPReward = 0;
             return platform;
+        }
+
+        // These ground-level geometry lanes are separate from the
+        // invisible pedestrian SubNets and from modelled stair handrails.
+        private static void RemoveStationPerimeterFences(BuildingPrefab clone)
+        {
+            if (!clone.TryGet<ObjectSubLanes>(out var spec) || spec.m_SubLanes == null) return;
+            var kept = new List<ObjectSubLaneInfo>(spec.m_SubLanes.Length);
+            foreach (var lane in spec.m_SubLanes)
+                if (NameOf(lane?.m_LanePrefab) != "FenceResidentialLow02") kept.Add(lane);
+            int removed = spec.m_SubLanes.Length - kept.Count;
+            if (removed == 0) return;
+            if (kept.Count == 0) clone.Remove<ObjectSubLanes>();
+            else spec.m_SubLanes = kept.ToArray();
+            Mod.log.Info($"[station decor] {clone.name}: removed {removed} stock perimeter fence lanes.");
         }
 
         private static string NameOf(PrefabBase prefab)

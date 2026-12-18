@@ -219,7 +219,7 @@ namespace MetroStudio
                     // The primary entrance is the only serviced station.
                     // Other entrances do not duplicate station services.
                     // Do not move the selected position to satisfy a road snap.
-                    var prefab = _shaftC2 ? clones.ExitPrefab : clones.StreetEntrancePrefab(exit.Number);
+                    var prefab = _shaftC2 ? clones.AlignedExitPrefab : clones.StreetEntrancePrefab(exit.Number);
                     var origin = new float3((float)exit.X, (float)exit.GroundY, (float)exit.Z);
                     if (!clones.IsReady(prefab) || !math.all(math.isfinite(origin)))
                     {
@@ -327,7 +327,7 @@ namespace MetroStudio
                 {
                     var exit = _expectedObjects[i];
                     EmitObject(exit.Prefab, exit.Origin, exit.Angle);
-                    if (_shaftC2 && exit.Prefab == clones.ExitPrefab)
+                    if (_shaftC2 && exit.Prefab == clones.AlignedExitPrefab)
                         EmitTypeOneExitClip(clones.TypeOneExitClip, exit.Prefab, exit.Origin, exit.Angle);
                 }
                 var ownership = new OwnerDefinition

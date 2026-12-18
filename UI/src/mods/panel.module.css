@@ -123,6 +123,14 @@
   font-size: 12rem;
 }
 
+.rotationHints {
+  margin-top: -6rem;
+  margin-bottom: 12rem;
+  color: rgba(238, 243, 248, 0.88);
+  font-size: 13rem;
+  line-height: 1.5;
+}
+
 .diagTitle {
   margin-bottom: 4rem;
   font-weight: 700;

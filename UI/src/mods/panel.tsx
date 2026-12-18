@@ -225,7 +225,7 @@ export const MetroStudioPanel = () => {
         <div className={styles.hint}>
           {underground >= 4 || nextDepth < -50
             ? t("overlay.undergroundFull", "No more underground platforms fit at these depths. Right-click to undo.")
-            : t("overlay.nextUnderground", "Placing: underground platform {0} ({1} m). Q/E rotate, click to place, right-click to undo.", underground + 1, nextDepth)}
+            : t("overlay.nextUnderground", "Placing: underground platform {0} ({1} m). Click to place, right-click to undo.", underground + 1, nextDepth)}
         </div>
       )}
 
@@ -235,7 +235,14 @@ export const MetroStudioPanel = () => {
             ? t("overlay.exitsFull", "Exits full ({0}). Right-click to undo.", maxExits)
             : exitDistance > exitMaxDistance
               ? t("overlay.exitTooFar", "Exit {0}: {1} m from nearest platform (max {2} m). Move closer.", nextExit, exitDistance, exitMaxDistance)
-              : t("overlay.nextExit", "Exit {0} ({1} m to nearest platform). Q/E rotate, click to place, right-click to undo.", nextExit, Math.max(0, exitDistance))}
+              : t("overlay.nextExit", "Exit {0} ({1} m to nearest platform). Click to place, right-click to undo.", nextExit, Math.max(0, exitDistance))}
+        </div>
+      )}
+
+      {(phase === 1 || phase === 2) && (
+        <div className={styles.rotationHints}>
+          <div>{t("overlay.rotationCoarse", "Q / E  ·  45° counterclockwise / clockwise")}</div>
+          <div>{t("overlay.rotationFine", "Shift + scroll  ·  ↑ 2.5° counterclockwise / ↓ 2.5° clockwise")}</div>
         </div>
       )}
 

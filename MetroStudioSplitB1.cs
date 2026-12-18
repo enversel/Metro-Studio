@@ -8,7 +8,7 @@ namespace MetroStudio
 {
     public sealed partial class MetroStudioToolSystem
     {
-        private static bool IsSplitB1PlatformPlan()
+        internal static bool IsSplitB1PlatformPlan()
         {
             var platforms = BuilderState.Plan.Platforms;
             return platforms.Count == 1 && !platforms[0].Surface
