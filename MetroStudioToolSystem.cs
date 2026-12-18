@@ -254,7 +254,7 @@ namespace MetroStudio
             var im = InputManager.instance;
             bool overWorld = im != null && im.controlOverWorld && !im.hasInputFieldFocus;
 
-            bool hasHit = GetRaycastResult(out Entity _, out RaycastHit hit)
+            bool hasHit = GetRaycastResult(out Entity hitEntity, out RaycastHit hit)
                           && IsFinite(hit.m_HitPosition);
             BuilderState.CursorValid = hasHit && overWorld;
             if (hasHit)
@@ -279,7 +279,7 @@ namespace MetroStudio
             if (leftPressed && hasHit)
             {
                 if (BuilderState.Phase == MetroStudioUISystem.PhaseExit)
-                    PlaceExit();
+                    PlaceExit(hitEntity);
                 else
                     PlacePlatform();
             }
@@ -361,7 +361,7 @@ namespace MetroStudio
                 Mod.log.Info("Metro Studio: underground platform limit reached (right-click to undo).");
         }
 
-        private void PlaceExit()
+        private void PlaceExit(Entity hitEntity)
         {
             double distance = BuilderState.GhostExitDistance < 0
                 ? double.PositiveInfinity
@@ -371,7 +371,13 @@ namespace MetroStudio
                 BuilderState.GhostX, BuilderState.GhostZ,
                 BuilderState.GhostY, BuilderState.GhostAngleDeg, distance);
             if (placed != null)
+            {
                 Mod.log.Info($"Metro Studio: exit {placed.Number} placed at {placed.Centre}, {placed.AngleDeg:F1}°, surfaceY={placed.GroundY:F3} m, {distance:F0} m from nearest platform.");
+                string target = hitEntity == Entity.Null || !EntityManager.Exists(hitEntity)
+                    || !EntityManager.HasComponent<PrefabRef>(hitEntity) ? "terrain/no prefab"
+                    : PrefabName(EntityManager.GetComponentData<PrefabRef>(hitEntity).m_Prefab);
+                Mod.log.Info($"[exit clip] exit={placed.Number} cursorSurface='{target}'");
+            }
             else if (BuilderState.Exits.IsFull)
                 Mod.log.Info($"Metro Studio: exit limit reached ({BuilderState.Exits.MaxExits}). Right-click to undo.");
             else

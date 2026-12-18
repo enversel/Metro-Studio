@@ -541,8 +541,10 @@ namespace MetroStudio
         {
             var clone = (BuildingPrefab)source.Clone(stationRoot ? AccessB1RootName : align ? AlignedExitName : ExitPrefabName);
             PruneSubObjects(clone, keep: info =>
-                info.m_Position.y > -10f
-                && NameOf(info.m_Object) != "Integrated Subway Stop - Middle");
+                info != null && info.m_Position.y > -10f
+                && NameOf(info.m_Object) != "Integrated Subway Stop - Middle"
+                && (!align || IsPedestrianExitMarker(info)));
+            if (align) RemoveExitDecorativeSurfaces(clone);
             PruneSubNets(clone, keep: info =>
                 NameOf(info.m_NetPrefab) == "Invisible Pedestrian Path");
 
@@ -671,6 +673,31 @@ namespace MetroStudio
             upgrade.m_UpgradeCost = 0;
             upgrade.m_XPReward = 0;
             return platform;
+        }
+
+        private static bool IsPedestrianExitMarker(ObjectSubObjectInfo child)
+        {
+            var prefab = child.m_Object;
+            if (prefab == null) return false;
+            var name = NameOf(prefab);
+            return name == "Pedestrian Spawn Location" || name == "Pedestrian Access Location"
+                || (prefab.TryGet<Game.Prefabs.SpawnLocation>(out var marker)
+                    && marker.m_ConnectionType == Game.Prefabs.RouteConnectionType.Pedestrian);
+        }
+
+        private static void RemoveExitDecorativeSurfaces(BuildingPrefab clone)
+        {
+            if (!clone.TryGet<ObjectSubAreas>(out var spec) || spec.m_SubAreas == null) return;
+            var kept = new List<ObjectSubAreaInfo>(spec.m_SubAreas.Length);
+            foreach (var area in spec.m_SubAreas)
+            {
+                var name = NameOf(area?.m_AreaPrefab);
+                if (name == "Tiles Surface Placeholder" || name == "Pavement Surface 01"
+                    || name == "Grass Surface 01") continue;
+                kept.Add(area);
+            }
+            Mod.log.Info($"[station decor] {clone.name}: kept {kept.Count}/{spec.m_SubAreas.Length} authored areas.");
+            spec.m_SubAreas = kept.ToArray();
         }
 
         // These ground-level geometry lanes are separate from the
