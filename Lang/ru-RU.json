@@ -82,8 +82,8 @@
   "overlay.exits.few": "{0} выхода",
   "overlay.exits.many": "{0} выходов",
   "exit.asset": "Модель выхода",
-  "exit.assetType1": "Тип 1 · Лестница",
-  "exit.assetType2": "Тип 2 · Навес",
-  "exit.assetVanilla": "Стандартный · Лестница",
+  "exit.assetType1": "Выход 1",
+  "exit.assetType2": "Выход 2",
+  "exit.assetVanilla": "Стандартный выход",
   "exit.assetUnavailable": "Ресурс не загружен"
 }

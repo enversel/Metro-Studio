@@ -76,8 +76,8 @@
   "overlay.doneManualUtilities": "Station built. Connect the shaft core to the city using a low-voltage ground cable and a combined water and sewage pipe.",
   "overlay.doneNoRoad": "Station built. The game has not linked the main entrance to a road yet. Check services and passenger access.",
   "exit.asset": "Entrance asset",
-  "exit.assetType1": "Type 1 · Stairs",
-  "exit.assetType2": "Type 2 · Canopy",
-  "exit.assetVanilla": "Default · Stairs",
+  "exit.assetType1": "Exit 1",
+  "exit.assetType2": "Exit 2",
+  "exit.assetVanilla": "Vanilla Exit",
   "exit.assetUnavailable": "Asset not loaded"
 }

@@ -91,9 +91,9 @@ const ExitAssetDropdown = () => {
   const [expanded, setExpanded] = useState(false);
   const title = t("exit.asset", "Entrance asset");
   const options = [
-    { id: 0, label: t("exit.assetType1", "Type 1 · Stairs"), available: true },
-    { id: 1, label: t("exit.assetType2", "Type 2 · Canopy"), available: typeTwo },
-    { id: 2, label: t("exit.assetVanilla", "Default · Stairs"), available: stockStairs },
+    { id: 0, label: t("exit.assetType1", "Exit 1"), available: true },
+    { id: 1, label: t("exit.assetType2", "Exit 2"), available: typeTwo },
+    { id: 2, label: t("exit.assetVanilla", "Vanilla Exit"), available: stockStairs },
   ];
   const selected = options.find(({ id }) => id === current) ?? options[0];
   return (

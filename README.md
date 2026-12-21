@@ -33,11 +33,13 @@ transfer without coming back to the surface.
 
 ## Status and dependencies
 
-Version **0.1.0** uses [Anarchy](https://mods.paradoxplaza.com/mods/74604/Windows)
+Version **0.1.1** uses [Anarchy](https://mods.paradoxplaza.com/mods/74604/Windows)
 for placement and lists [Asset Icon Library](https://mods.paradoxplaza.com/mods/79634/Windows)
 and the [Korean Type 1 entrance](https://mods.paradoxplaza.com/mods/172729/Windows)
 as release dependencies. Enable Anarchy when building. Four entrances and
 underground transfers were verified in-game on the release candidate.
+Choose Exit 1, Exit 2, or Vanilla Exit for each placement. The [Korean Exit 2 asset](https://mods.paradoxplaza.com/mods/173265/Windows) is optional and must be enabled in the same playset to use Exit 2. See the [selector guide](docs/ENTRANCE_SELECTOR.md).
+
 The terrain opening, reduced sign brightness, and decorative prop cleanup
 apply to eligible new entrances with the Type 1 visual.
 
@@ -111,4 +113,4 @@ loads. Always run `npm run build` in `UI/` **after**
 Close the game before rebuilding, or the DLL in the Mods folder is
 locked and the deploy copy fails.
 
-For the release build and Paradox Mods checklist, see [Publishing 0.1.0](docs/PUBLISHING.md).
+For the release build and Paradox Mods checklist, see [Publishing a new version](docs/PUBLISHING.md).

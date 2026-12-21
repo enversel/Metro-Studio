@@ -76,8 +76,8 @@
   "overlay.doneManualUtilities": "駅を建設しました。地中の低圧電力ケーブルと上下水道の共用管で、シャフトの中核部を市の供給網に接続してください。",
   "overlay.doneNoRoad": "駅を建設しました。ゲームはまだメインの入口を道路に接続していません。サービスと乗客の出入りを確認してください。",
   "exit.asset": "出入口アセット",
-  "exit.assetType1": "1型・階段",
-  "exit.assetType2": "2型・屋根付き",
-  "exit.assetVanilla": "標準・階段入口",
+  "exit.assetType1": "1番出口",
+  "exit.assetType2": "2番出口",
+  "exit.assetVanilla": "バニラ出口",
   "exit.assetUnavailable": "アセット未読み込み"
 }

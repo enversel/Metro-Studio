@@ -76,8 +76,8 @@
   "overlay.doneManualUtilities": "Station gebaut. Schließe den Schachtkern mit einem Niederspannungs-Erdkabel und einer kombinierten Wasser- und Abwasserleitung an die Stadtnetze an.",
   "overlay.doneNoRoad": "Station gebaut. Das Spiel hat den Haupteingang noch nicht mit einer Straße verbunden. Prüfe die Versorgung und den Zugang für Fahrgäste.",
   "exit.asset": "Eingangsmodell",
-  "exit.assetType1": "Typ 1 · Treppe",
-  "exit.assetType2": "Typ 2 · Überdacht",
-  "exit.assetVanilla": "Standard · Treppe",
+  "exit.assetType1": "Ausgang 1",
+  "exit.assetType2": "Ausgang 2",
+  "exit.assetVanilla": "Standardausgang",
   "exit.assetUnavailable": "Asset nicht geladen"
 }

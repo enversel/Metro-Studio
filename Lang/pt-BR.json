@@ -76,8 +76,8 @@
   "overlay.doneManualUtilities": "Estação construída. Conecte o núcleo do poço à rede da cidade com um cabo subterrâneo de baixa tensão e uma tubulação combinada de água e esgoto.",
   "overlay.doneNoRoad": "Estação construída. O jogo ainda não conectou a entrada principal a uma via. Confira os serviços e o acesso dos passageiros.",
   "exit.asset": "Modelo de entrada",
-  "exit.assetType1": "Tipo 1 · Escada",
-  "exit.assetType2": "Tipo 2 · Cobertura",
-  "exit.assetVanilla": "Padrão · Escadas",
+  "exit.assetType1": "Saída 1",
+  "exit.assetType2": "Saída 2",
+  "exit.assetVanilla": "Saída do jogo base",
   "exit.assetUnavailable": "Asset não carregado"
 }

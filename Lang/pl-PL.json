@@ -82,8 +82,8 @@
   "overlay.exits.few": "{0} wyjścia",
   "overlay.exits.many": "{0} wyjść",
   "exit.asset": "Model wejścia",
-  "exit.assetType1": "Typ 1 · Schody",
-  "exit.assetType2": "Typ 2 · Zadaszenie",
-  "exit.assetVanilla": "Domyślne · Schody",
+  "exit.assetType1": "Wyjście 1",
+  "exit.assetType2": "Wyjście 2",
+  "exit.assetVanilla": "Wyjście z gry podstawowej",
   "exit.assetUnavailable": "Nie załadowano zasobu"
 }

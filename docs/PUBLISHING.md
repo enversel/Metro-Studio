@@ -1,6 +1,6 @@
-# Paradox Mods publication checklist (0.1.0)
+# Paradox Mods publication checklist (0.1.1)
 
-[Metro Studio] (172726) and the [Korean Type 1 entrance](https://mods.paradoxplaza.com/mods/172729/Windows) (172729) are separate listings. The code mod lists Anarchy (74604), Asset Icon Library (79634), and the entrance pack (172729) as required dependencies. The entrance pack must not depend on the code mod.
+[Metro Studio] (172726) and the [Korean Type 1 entrance](https://mods.paradoxplaza.com/mods/172729/Windows) (172729) are separate listings. The code mod lists Anarchy (74604), Asset Icon Library (79634), and the entrance pack (172729) as required dependencies. The entrance pack must not depend on the code mod. [Korean Exit 2](https://mods.paradoxplaza.com/mods/173265/Windows) is optional, not a required dependency.
 
 ## Apply a dependency-only change
 
@@ -16,8 +16,10 @@
 ## Publish a new code version
 
 1. On Windows, install the official modding toolchain in Options → Modding.
-2. From the repository root run `npm --prefix UI ci`, then `dotnet build -c Release -t:Rebuild`. Stop on the first failure.
-3. For new packages on the existing listing use `dotnet publish -c Release -p:PublishProfile=PublishNewVersion`, with the appropriate new version. Do not use `PublishNewMod` for the existing listing.
+2. From the repository root run `npm.cmd --prefix UI ci`, then `dotnet build -c Release -t:Rebuild`. Stop on the first failure.
+3. For new packages on the existing listing use `dotnet publish -c Release -p:PublishProfile=PublishNewVersion`, to upload the code update to the existing listing (ModId 172726). Do not use `PublishNewMod`.
+
+4. Verify the existing website listing shows version 0.1.1 and the new changelog. Check the website description and required dependencies, and add the optional Exit 2 link to the description if it is not shown.
 
 [Metro Studio]: https://mods.paradoxplaza.com/mods/172726/Windows
 

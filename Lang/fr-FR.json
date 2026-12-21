@@ -76,8 +76,8 @@
   "overlay.doneManualUtilities": "Station construite. Raccordez le puits central aux réseaux de la ville avec un câble souterrain basse tension et une canalisation combinée d’eau potable et d’eaux usées.",
   "overlay.doneNoRoad": "Station construite. Le jeu n’a pas encore relié l’entrée principale à une route. Vérifiez les services et l’accès des voyageurs.",
   "exit.asset": "Modèle d’accès",
-  "exit.assetType1": "Type 1 · Escalier",
-  "exit.assetType2": "Type 2 · Auvent",
-  "exit.assetVanilla": "Par défaut · Escaliers",
+  "exit.assetType1": "Sortie 1",
+  "exit.assetType2": "Sortie 2",
+  "exit.assetVanilla": "Sortie du jeu de base",
   "exit.assetUnavailable": "Ressource non chargée"
 }

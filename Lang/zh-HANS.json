@@ -76,8 +76,8 @@
   "overlay.doneManualUtilities": "车站已建成。请敷设地下低压电缆和供排水合用管道，将竖井核心接入城市管网。",
   "overlay.doneNoRoad": "车站已建成。游戏尚未将主出入口接入道路，请检查配套服务和乘客进出情况。",
   "exit.asset": "出入口资产",
-  "exit.assetType1": "1 型 · 楼梯",
-  "exit.assetType2": "2 型 · 雨棚",
-  "exit.assetVanilla": "默认 · 楼梯出入口",
+  "exit.assetType1": "1号出口",
+  "exit.assetType2": "2号出口",
+  "exit.assetVanilla": "原版出口",
   "exit.assetUnavailable": "资产未加载"
 }

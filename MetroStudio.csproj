@@ -3,7 +3,7 @@
 	<PropertyGroup>
 		<Configurations>Debug;Release</Configurations>
 		<!-- Keep in sync with ModVersion in Properties/PublishConfiguration.xml -->
-		<Version>0.1.0</Version>
+		<Version>0.1.1</Version>
 		<AssemblyName>MetroStudio</AssemblyName>
 		<RootNamespace>MetroStudio</RootNamespace>
 		<!-- Official toolchain path, set by Options > Modding in game.

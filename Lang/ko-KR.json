@@ -76,8 +76,8 @@
   "overlay.doneManualUtilities": "역을 지었어요. 저전압 지중 전력선과 상·하수도 겸용관으로 샤프트 코어를 도시 설비망에 연결해 주세요.",
   "overlay.doneNoRoad": "역을 지었지만 게임이 주 출입구를 아직 도로에 연결하지 않았어요. 전기·상하수도와 보행자 이용을 확인해 주세요.",
   "exit.asset": "출입구 에셋",
-  "exit.assetType1": "1형 · 계단 출입구",
-  "exit.assetType2": "2형 · 지붕형 출입구",
-  "exit.assetVanilla": "기본 · 계단 출입구",
+  "exit.assetType1": "1번 출구",
+  "exit.assetType2": "2번 출구",
+  "exit.assetVanilla": "바닐라 출구",
   "exit.assetUnavailable": "에셋이 로드되지 않았어요"
 }

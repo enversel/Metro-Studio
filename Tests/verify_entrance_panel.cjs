@@ -39,17 +39,18 @@ const option = (nodes, label) => nodes.find((node) =>
   node.props.className === "assetOption" && node.props.children[0] === label);
 let nodes = flatten(panel());
 assert.equal(nodes.filter((node) => node.props.className === "assetOption").length, 3);
-const stock = option(nodes, "Default · Stairs");
+assert.equal(option(nodes, "Exit 1").props.disabled, false);
+const stock = option(nodes, "Vanilla Exit");
 assert.equal(stock.props["aria-pressed"], true);
 assert.equal(stock.props.disabled, false);
 stock.props.onClick();
 assert.equal(picked, 2);
 values.typeTwoAvailable$ = false;
 nodes = flatten(panel());
-assert.equal(option(nodes, "Type 2 · Canopy").props.disabled, true);
-assert.equal(option(nodes, "Default · Stairs").props.disabled, false);
+assert.equal(option(nodes, "Exit 2").props.disabled, true);
+assert.equal(option(nodes, "Vanilla Exit").props.disabled, false);
 values.stockStairsAvailable$ = false;
-assert.equal(option(flatten(panel()), "Default · Stairs").props.disabled, true);
+assert.equal(option(flatten(panel()), "Vanilla Exit").props.disabled, true);
 
 for (const phase of [3, 4]) {
   values.phase$ = phase;
