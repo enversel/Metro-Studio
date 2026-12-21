@@ -369,9 +369,9 @@ namespace MetroStudio
             BuilderState.InvalidateStation();
             var placed = BuilderState.Exits.TryAdd(
                 BuilderState.GhostX, BuilderState.GhostZ,
-                BuilderState.GhostY, BuilderState.GhostAngleDeg, distance);
+                BuilderState.GhostY, BuilderState.GhostAngleDeg, distance, BuilderState.ExitAsset);
             if (placed != null)
-                Mod.log.Info($"Metro Studio: exit {placed.Number} placed at {placed.Centre}, {placed.AngleDeg:F1}°, surfaceY={placed.GroundY:F3} m, {distance:F0} m from nearest platform.");
+                Mod.log.Info($"Metro Studio: exit {placed.Number} ({placed.AssetKind}) placed at {placed.Centre}, {placed.AngleDeg:F1}°, surfaceY={placed.GroundY:F3} m, {distance:F0} m from nearest platform.");
             else if (BuilderState.Exits.IsFull)
                 Mod.log.Info($"Metro Studio: exit limit reached ({BuilderState.Exits.MaxExits}). Right-click to undo.");
             else

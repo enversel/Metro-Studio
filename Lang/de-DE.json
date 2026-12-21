@@ -74,5 +74,9 @@
   "overlay.splitB1Preview": "Das Spiel hat den Ausgang oder Bahnsteig nicht angeschlossen. Es wurde nichts gebaut. Prüfe das Protokoll.",
   "overlay.probePlan": "Der B1-Vergleichstest benötigt genau einen unterirdischen Bahnsteig auf −20 m.",
   "overlay.doneManualUtilities": "Station gebaut. Schließe den Schachtkern mit einem Niederspannungs-Erdkabel und einer kombinierten Wasser- und Abwasserleitung an die Stadtnetze an.",
-  "overlay.doneNoRoad": "Station gebaut. Das Spiel hat den Haupteingang noch nicht mit einer Straße verbunden. Prüfe die Versorgung und den Zugang für Fahrgäste."
+  "overlay.doneNoRoad": "Station gebaut. Das Spiel hat den Haupteingang noch nicht mit einer Straße verbunden. Prüfe die Versorgung und den Zugang für Fahrgäste.",
+  "exit.asset": "Eingangsmodell",
+  "exit.assetType1": "Typ 1 · Treppe",
+  "exit.assetType2": "Typ 2 · Überdacht",
+  "exit.assetUnavailable": "Asset nicht geladen"
 }

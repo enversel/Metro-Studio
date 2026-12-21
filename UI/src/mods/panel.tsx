@@ -4,6 +4,9 @@ import {
   canAdvance$,
   exitCount$,
   exitDistance$,
+  exitAsset$,
+  setExitAsset,
+  typeTwoAvailable$,
   exitMaxDistance$,
   maxExits$,
   nextExitNumber$,
@@ -76,6 +79,47 @@ const WalkDiagLines = ({ encoded }: { encoded: string }) => {
           ))}
         </div>
       ))}
+    </div>
+  );
+};
+
+const ExitAssetDropdown = () => {
+  const t = useText();
+  const current = useValue(exitAsset$);
+  const typeTwo = useValue(typeTwoAvailable$);
+  const [expanded, setExpanded] = useState(false);
+  const title = t("exit.asset", "Entrance asset");
+  const options = [
+    t("exit.assetType1", "Type 1 · Stairs"),
+    t("exit.assetType2", "Type 2 · Canopy"),
+  ];
+  return (
+    <div className={styles.assetPicker} onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node)) setExpanded(false);
+    }}>
+      <div className={styles.assetLabel}>{title}</div>
+      <button type="button" className={styles.assetToggle}
+        aria-label={title + ": " + options[current]}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}>
+        <span>{options[current]}</span><span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
+      </button>
+      {expanded && (
+        <div className={styles.assetOptions}>
+          {options.map((label, index) => (
+            <button type="button" key={index} className={styles.assetOption}
+              disabled={index === 1 && !typeTwo} aria-pressed={index === current}
+              onClick={() => { setExitAsset(index); setExpanded(false); }}>
+              {label}{index === current ? " ✓" : ""}
+              {index === 1 && !typeTwo && (
+                <span className={styles.assetUnavailable}>
+                  {t("exit.assetUnavailable", "Asset not loaded")}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
@@ -229,6 +273,8 @@ export const MetroStudioPanel = () => {
             : t("overlay.nextUnderground", "Placing: underground platform {0} ({1} m). Click to place, right-click to undo.", underground + 1, nextDepth)}
         </div>
       )}
+
+      {phase === 2 && <ExitAssetDropdown />}
 
       {phase === 2 && (
         <div className={styles.hint}>

@@ -5,6 +5,14 @@ namespace MetroStudio
     internal static class ExitClipFootprint
     {
         internal static bool TryCopy(float3[] input, out float3[] output)
+            => TryCopyWithin(input, -1.005f, 1.005f, -7.605f, 7.605f, 8.71f, out output);
+
+        internal static bool TryCopyTypeTwo(float3[] input, float3 min, float3 max, out float3[] output)
+            => TryCopyWithin(input, min.x - 0.01f, max.x + 0.01f, min.z - 0.01f, max.z + 0.01f,
+                10f, out output);
+
+        private static bool TryCopyWithin(float3[] input, float minX, float maxX,
+            float minZ, float maxZ, float maxLength, out float3[] output)
         {
             output = null;
             if (input == null || input.Length < 3 || input.Length > 9) return false;
@@ -16,14 +24,14 @@ namespace MetroStudio
             for (int i = 0; i < n; ++i)
             {
                 var p = input[i];
-                // Donor-specific limits: inside the 2 m model and near ground.
-                if (!math.all(math.isfinite(p)) || math.abs(p.x) > 1.005f
-                    || math.abs(p.z) > 7.605f || math.abs(p.y) > 0.5f) return false;
+                // Donor-specific limits: inside the model and near ground.
+                if (!math.all(math.isfinite(p)) || p.x < minX || p.x > maxX
+                    || p.z < minZ || p.z > maxZ || math.abs(p.y) > 0.5f) return false;
                 lowZ = System.Math.Min(lowZ, p.z);
                 highZ = System.Math.Max(highZ, p.z);
                 copy[i] = new float3(p.x, 0f, p.z);
             }
-            if (highZ - lowZ > 8.71f) return false;
+            if (highZ - lowZ > maxLength) return false;
             float direction = 0f;
             for (int i = 0; i < n; ++i)
             {

@@ -38,7 +38,14 @@ public static class Test {
         Need(!ExitClipFootprint.TryCopy(new[]{a,b,new float3(.7f,1,5),d},out _));
         Need(!ExitClipFootprint.TryCopy(new[]{a,b,new float3(float.NaN,0,5),d},out _));
         Need(!ExitClipFootprint.TryCopy(new[]{a,b,b,d},out _));
-        Console.WriteLine("Exit clip: valid authored outlines and invalid/oversized cuts checked.");
+        float3 min2=new(-1.5f,-3.145f,-4.455f), max2=new(1.5f,3.305f,4.085f);
+        float3 w=new(-1.35f,0,-2.5f), x=new(1.35f,0,-2.5f),
+            y=new(1.35f,0,3.14f), z=new(-1.35f,0,3.14f);
+        Need(ExitClipFootprint.TryCopyTypeTwo(new[]{w,x,y,z,w},min2,max2,out var typeTwo) && typeTwo.Length==4);
+        Need(!ExitClipFootprint.TryCopy(new[]{w,x,y,z},out _));
+        Need(!ExitClipFootprint.TryCopyTypeTwo(new[]{w,x,z,y},min2,max2,out _));
+        Need(!ExitClipFootprint.TryCopyTypeTwo(new[]{w,x,new float3(1.6f,0,3.14f),z},min2,max2,out _));
+        Console.WriteLine("Type1 and Type2: valid authored outlines and invalid/oversized cuts checked.");
     }
 }
 """)

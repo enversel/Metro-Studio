@@ -137,7 +137,11 @@ namespace MetroStudio
         protected override void OnUpdate()
         {
             if (_failed) return;
-            if (AllRegistered && RegisteredFrame >= 0) return;
+            if (AllRegistered && RegisteredFrame >= 0)
+            {
+                UpdateExitSelectorPrefabs();
+                return;
+            }
             if (_buildings.IsEmptyIgnoreFilter) return;
             _attempts++;
             try
@@ -188,6 +192,7 @@ namespace MetroStudio
                 {
                     if (RegisteredFrame < 0)
                         RegisteredFrame = UnityEngine.Time.frameCount;
+                    UpdateExitSelectorPrefabs();
                     return;
                 }
 
@@ -261,6 +266,7 @@ namespace MetroStudio
                     Mod.log.Info($"Metro Studio [probe] ready: {_nativeDepthClones.Count} native-rail depths, "
                         + $"{_depthClones.Count} compatibility depths, exit and vanilla comparison clone.");
                 }
+                UpdateExitSelectorPrefabs();
             }
             catch (Exception e)
             {
@@ -537,9 +543,11 @@ namespace MetroStudio
         }
 
         /// <summary>Entrance only: no track, no stops, no station.</summary>
-        private BuildingPrefab MakeExitClone(BuildingPrefab source, bool stationRoot = false, bool align = false)
+        private BuildingPrefab MakeExitClone(BuildingPrefab source, bool stationRoot = false,
+            bool align = false, string customName = null)
         {
-            var clone = (BuildingPrefab)source.Clone(stationRoot ? AccessB1RootName : align ? AlignedExitName : ExitPrefabName);
+            var clone = (BuildingPrefab)source.Clone(customName ??
+                (stationRoot ? AccessB1RootName : align ? AlignedExitName : ExitPrefabName));
             PruneSubObjects(clone, keep: info =>
                 info != null && info.m_Position.y > -10f
                 && NameOf(info.m_Object) != "Integrated Subway Stop - Middle"
@@ -555,7 +563,7 @@ namespace MetroStudio
             clone.Remove<EffectSource>();
             RemoveStationPerimeterFences(clone);
             if (stationRoot) return clone;
-            ApplyTypeOneVisual(clone, align);
+            if (customName == null) ApplyTypeOneVisual(clone, align);
             // The platform carries cost/upkeep; exits are free parts
             // of the same station.
             if (clone.TryGet<PlaceableObject>(out var placeable))

@@ -1,4 +1,4 @@
-"""Run the production layout helper for both Type1 axis import conventions."""
+"""Run the production layouts for both entrance assets and both FBX Z conventions."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -54,7 +54,26 @@ static class Test {
             Require(Near(math.rotate(r,layout.TransformPoint(new(0,0,nearZ))).x, f.x));
         }
     }
+    static void VerifyTypeTwo(bool mouthAtMinZ) {
+        float nearZ = mouthAtMinZ ? -4.455f : 4.455f;
+        float farZ = mouthAtMinZ ? 4.085f : -4.085f;
+        Require(ExitVisualLayout.TryCreateTypeTwo(new(-1.5f,0,MathF.Min(nearZ,farZ)),
+            new(1.5f,3,MathF.Max(nearZ,farZ)), out var layout));
+        Require(Near(layout.Length,8.54f) && Near(layout.Width,3f));
+        var front=layout.TransformPoint(new(0,0,nearZ));
+        var back=layout.TransformPoint(new(0,0,farZ));
+        Require(Near(front.x,1.8f) && Near(back.x,-6.74f) && Near(front.z,0));
+        foreach(var yaw in new[]{0f, 90f, 182.5f, 342.5f}) {
+            var r=quaternion.RotateY(math.radians(yaw));
+            var centre=math.rotate(r,layout.Centre);
+            var f=math.rotate(r,front); var b=math.rotate(r,back);
+            Require(Near((f.x+b.x)/2,centre.x)&&Near((f.z+b.z)/2,centre.z));
+        }
+    }
     static void Main() {
+        VerifyTypeTwo(true); VerifyTypeTwo(false);
+        Require(!ExitVisualLayout.TryCreateTypeTwo(new(-1,0,-4.455f), new(1,3,4.085f),out _));
+        Require(!ExitVisualLayout.TryCreateTypeTwo(new(-1.5f,0,-4.27f), new(1.5f,3,4.27f),out _));
         Verify(-1.1f,7.6f); Verify(1.1f,-7.6f);
         Require(!ExitVisualLayout.TryCreate(new(-2,0,-1.1f), new(2,1,7.6f),out var bad) && !bad.Active);
         Require(!ExitVisualLayout.TryCreate(new(-1,0,-4.35f), new(1,1,4.35f),out _));
@@ -68,7 +87,7 @@ static class Test {
         Require(PlacementRotation.FromScroll(0, -2) == 5);
         Require(PlacementRotation.FromScroll(358, -1) == 0.5);
         Require(PlacementRotation.FromScroll(20, 0) == 20);
-        Console.WriteLine("Type1: 2 x 8.7 m geometry, both axes, model/clip/preview centre and mouth validated.");
+        Console.WriteLine("Type1 and Type2: both FBX axes, model/preview centre and mouth validated.");
     }
 }
 """)

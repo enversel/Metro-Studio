@@ -1,6 +1,7 @@
 using Colossal.UI.Binding;
 using Game.UI;
 using UnityEngine.Scripting;
+using MetroStudio.Core;
 
 namespace MetroStudio
 {
@@ -36,6 +37,8 @@ namespace MetroStudio
         private ValueBinding<float> _angleDeg;
         private ValueBinding<int> _nextExitNumber;
         private ValueBinding<int> _exitDistance;
+        private ValueBinding<int> _exitAsset;
+        private ValueBinding<bool> _typeTwoAvailable;
         private ValueBinding<int> _maxExits;
         private ValueBinding<int> _exitMaxDistance;
         private ValueBinding<bool> _validationOk;
@@ -60,6 +63,8 @@ namespace MetroStudio
             AddBinding(_angleDeg = new ValueBinding<float>(Group, "AngleDeg", 0f));
             AddBinding(_nextExitNumber = new ValueBinding<int>(Group, "NextExitNumber", 1));
             AddBinding(_exitDistance = new ValueBinding<int>(Group, "ExitDistance", -1));
+            AddBinding(_exitAsset = new ValueBinding<int>(Group, "ExitAsset", 0));
+            AddBinding(_typeTwoAvailable = new ValueBinding<bool>(Group, "TypeTwoAvailable", false));
             AddBinding(_maxExits = new ValueBinding<int>(Group, "MaxExits", 12));
             AddBinding(_exitMaxDistance = new ValueBinding<int>(Group, "ExitMaxDistance", 200));
             AddBinding(_validationOk = new ValueBinding<bool>(Group, "ValidationOk", false));
@@ -72,6 +77,7 @@ namespace MetroStudio
             AddBinding(new TriggerBinding(Group, "TogglePanel", TogglePanel));
             AddBinding(new TriggerBinding<bool>(Group, "SetPanelOpen", SetPanelOpen));
             AddBinding(new TriggerBinding(Group, "NextPhase", NextPhase));
+            AddBinding(new TriggerBinding<int>(Group, "SetExitAsset", SetExitAsset));
             AddBinding(new TriggerBinding(Group, "PreviousPhase", PreviousPhase));
             AddBinding(new TriggerBinding(Group, "ResetPlan", ResetPlan));
             AddBinding(new TriggerBinding(Group, "ConfirmBuild", ConfirmBuild));
@@ -118,7 +124,32 @@ namespace MetroStudio
             int exitMax = (int)System.Math.Round(BuilderState.Exits.MaxDistance);
             if (_exitMaxDistance.value != exitMax)
                 _exitMaxDistance.Update(exitMax);
+            SyncExitAsset();
             RefreshCanAdvance();
+        }
+
+        private void SyncExitAsset()
+        {
+            var clones = World.GetExistingSystemManaged<StationClonePrefabSystem>();
+            bool canUseTypeTwo = !ReleaseDiagnostics.VanillaB1 && clones != null && clones.CanUseTypeTwo;
+            if (_typeTwoAvailable.value != canUseTypeTwo) _typeTwoAvailable.Update(canUseTypeTwo);
+            if (!canUseTypeTwo && BuilderState.ExitAsset == ExitAssetKind.Type2)
+                BuilderState.ExitAsset = ExitAssetKind.Type1;
+            if (_exitAsset.value != (int)BuilderState.ExitAsset)
+                _exitAsset.Update((int)BuilderState.ExitAsset);
+        }
+
+        private void SetExitAsset(int value)
+        {
+            if (!BuilderState.PanelOpen || BuilderState.Phase != PhaseExit || BuilderState.Building)
+                return;
+            SyncExitAsset();
+            if (value == (int)ExitAssetKind.Type1
+                || (value == (int)ExitAssetKind.Type2 && _typeTwoAvailable.value))
+            {
+                BuilderState.ExitAsset = (ExitAssetKind)value;
+                _exitAsset.Update(value);
+            }
         }
 
         /// <summary>
@@ -178,6 +209,7 @@ namespace MetroStudio
             if (BuilderState.Building) return;
             BuilderState.Plan.Clear();
             BuilderState.Exits.Clear();
+            BuilderState.ExitAsset = ExitAssetKind.Type1;
             BuilderState.ClearBuilt();
             BuilderState.InvalidateStation();
             BuilderState.BuildDone = false;

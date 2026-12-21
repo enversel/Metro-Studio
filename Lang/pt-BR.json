@@ -74,5 +74,9 @@
   "overlay.splitB1Preview": "O jogo não conectou a saída ou a plataforma. Não foi construído nada. Confira o registro.",
   "overlay.probePlan": "O teste comparativo B1 exige exatamente uma plataforma subterrânea a −20 m.",
   "overlay.doneManualUtilities": "Estação construída. Conecte o núcleo do poço à rede da cidade com um cabo subterrâneo de baixa tensão e uma tubulação combinada de água e esgoto.",
-  "overlay.doneNoRoad": "Estação construída. O jogo ainda não conectou a entrada principal a uma via. Confira os serviços e o acesso dos passageiros."
+  "overlay.doneNoRoad": "Estação construída. O jogo ainda não conectou a entrada principal a uma via. Confira os serviços e o acesso dos passageiros.",
+  "exit.asset": "Modelo de entrada",
+  "exit.assetType1": "Tipo 1 · Escada",
+  "exit.assetType2": "Tipo 2 · Cobertura",
+  "exit.assetUnavailable": "Asset não carregado"
 }

@@ -10,7 +10,7 @@ namespace MetroStudio
     {
         // Metro Studio emits its own building definitions, so the vanilla
         // ObjectTool does not place the donor's sub-areas for us.
-        private void EmitTypeOneExitClip(ObjectSubAreaInfo clip, Entity exitPrefab, float3 origin, float angle)
+        private void EmitSelectedExitClip(ObjectSubAreaInfo clip, Entity exitPrefab, float3 origin, float angle)
         {
             if (clip == null) return;
             var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
@@ -36,10 +36,11 @@ namespace MetroStudio
             Mod.log.Info($"[exit clip] submitted origin={origin} vertices={clip.m_NodePositions.Length}");
         }
 
-        private void AuditTypeOneExitClip(Entity exit, int number)
+        private void AuditSelectedExitClip(Entity exit, int number)
         {
             var clones = World.GetOrCreateSystemManaged<StationClonePrefabSystem>();
-            var clip = clones.TypeOneExitClip;
+            if (!EntityManager.HasComponent<PrefabRef>(exit)) return;
+            var clip = clones.SelectedExitClip(EntityManager.GetComponentData<PrefabRef>(exit).m_Prefab);
             if (clip == null) return;
             var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
             if (!prefabs.TryGetEntity(clip.m_AreaPrefab, out var expected)) return;

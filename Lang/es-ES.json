@@ -74,5 +74,9 @@
   "overlay.splitB1Preview": "El juego no ha conectado la salida o el andén. No se ha construido nada. Consulta el registro.",
   "overlay.probePlan": "La prueba comparativa B1 requiere un único andén subterráneo a −20 m.",
   "overlay.doneManualUtilities": "Estación construida. Conecta el núcleo del pozo a la ciudad con un cable subterráneo de baja tensión y una tubería combinada de agua y alcantarillado.",
-  "overlay.doneNoRoad": "Estación construida. El juego aún no ha conectado la entrada principal a una vía. Comprueba los servicios y el acceso de los pasajeros."
+  "overlay.doneNoRoad": "Estación construida. El juego aún no ha conectado la entrada principal a una vía. Comprueba los servicios y el acceso de los pasajeros.",
+  "exit.asset": "Modelo de acceso",
+  "exit.assetType1": "Tipo 1 · Escaleras",
+  "exit.assetType2": "Tipo 2 · Cubierta",
+  "exit.assetUnavailable": "Recurso no cargado"
 }

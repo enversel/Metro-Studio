@@ -52,7 +52,11 @@ class Fixture {
     static void Main() {
         var exits = new ExitPlan();
         var a = exits.TryAdd(1566.396, 365.6432, 280.3051, 35, 10);
-        var b = exits.TryAdd(1652.535, 281.2959, 285.2012, 120, 10);
+        var b = exits.TryAdd(1652.535, 281.2959, 285.2012, 120, 10, ExitAssetKind.Type2);
+        Check(a.AssetKind == ExitAssetKind.Type1 && b.AssetKind == ExitAssetKind.Type2);
+        Check(exits.UndoLast().AssetKind == ExitAssetKind.Type2);
+        b = exits.TryAdd(1652.535, 281.2959, 285.2012, 120, 10, ExitAssetKind.Type2);
+        Check(exits.Exits[0].AssetKind == ExitAssetKind.Type1);
         Check(b.Number == 2 && b.GroundY == 285.2012 && b.X == 1652.535
             && b.Z == 281.2959 && b.AngleDeg == 120);
         foreach (float dy in new[] { (float)(b.GroundY - a.GroundY), -5f, 0f }) {

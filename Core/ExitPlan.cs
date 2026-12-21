@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 namespace MetroStudio.Core
 {
+    public enum ExitAssetKind { Type1 = 0, Type2 = 1 }
+
     /// <summary>
     /// One placed exit (phase 2 record). Temporary entrance footprint:
     /// a Korean-style stair entrance, 16 x 4 m (sidewalk width),
@@ -21,14 +23,16 @@ namespace MetroStudio.Core
         public double Z { get; }
         public double GroundY { get; }
         public double AngleDeg { get; }
+        public ExitAssetKind AssetKind { get; }
 
         public ExitRecord(double x, double z, double groundY,
-            double angleDeg)
+            double angleDeg, ExitAssetKind assetKind = ExitAssetKind.Type1)
         {
             X = x;
             Z = z;
             GroundY = groundY;
             AngleDeg = PlatformPlan.NormalizeAngle(angleDeg);
+            AssetKind = assetKind;
         }
 
         public Vec2 Centre => new Vec2(X, Z);
@@ -64,10 +68,11 @@ namespace MetroStudio.Core
             => !IsFull && nearestPlatformDistance <= MaxDistance;
 
         public ExitRecord TryAdd(double x, double z, double groundY,
-            double angleDeg, double nearestPlatformDistance)
+            double angleDeg, double nearestPlatformDistance,
+            ExitAssetKind assetKind = ExitAssetKind.Type1)
         {
             if (!CanAdd(nearestPlatformDistance)) return null;
-            var record = new ExitRecord(x, z, groundY, angleDeg);
+            var record = new ExitRecord(x, z, groundY, angleDeg, assetKind);
             _exits.Add(record);
             Renumber();
             return record;

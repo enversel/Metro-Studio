@@ -14,6 +14,35 @@
   pointer-events: auto;
 }
 
+.assetPicker { position: relative; margin-bottom: 9rem; z-index: 2; }
+.assetLabel { color: #bac8d4; font-size: 12rem; margin-bottom: 4rem; }
+.assetToggle, .assetOption {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8rem;
+  color: #eef3f8;
+  background-color: #253749;
+  border: 1rem solid #3d5268;
+  border-radius: 5rem;
+  text-align: left;
+  cursor: pointer;
+}
+.assetToggle { display: flex; justify-content: space-between; }
+.assetOptions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background-color: #162331;
+  border: 1rem solid #3d5268;
+  border-radius: 5rem;
+  padding: 3rem;
+}
+.assetOption + .assetOption { margin-top: 3rem; }
+.assetToggle:hover, .assetOption:hover { background-color: #35516c; }
+.assetOption:disabled { opacity: 0.6; cursor: default; }
+.assetUnavailable { display: block; margin-top: 3rem; font-size: 11rem; }
+
 .header {
   cursor: move;
   display: flex;

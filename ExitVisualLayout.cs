@@ -42,11 +42,36 @@ namespace MetroStudio
             float backZ = mouthAtMinZ ? max.z : min.z;
             if (math.abs(mouthZ) > 1.5f || math.abs(mouthZ) < 0.7f
                 || math.abs(backZ) < 7f || mouthZ * backZ >= 0f) return false;
+            layout = FromZEnd(min, max, mouthAtMinZ);
+            return true;
+        }
+
+        // The Type2 Rev D asset's street lip is 4.455 m from its authored
+        // origin; its far end is 4.085 m away. Use that asymmetric pivot to
+        // recognize either FBX Z convention. The clip is not an entrance marker.
+        internal static bool TryCreateTypeTwo(float3 min, float3 max, out ExitVisualLayout layout)
+        {
+            layout = default;
+            if (!math.all(math.isfinite(min)) || !math.all(math.isfinite(max))) return false;
+            var size = max - min;
+            if (size.x < 2.85f || size.x > 3.15f || min.z >= 0f || max.z <= 0f) return false;
+            bool mouthAtMinZ = -min.z > max.z;
+            float mouth = mouthAtMinZ ? -min.z : max.z;
+            float rear = mouthAtMinZ ? max.z : -min.z;
+            if (math.abs(mouth - 4.455f) > 0.15f || math.abs(rear - 4.085f) > 0.15f)
+                return false;
+            layout = FromZEnd(min, max, mouthAtMinZ);
+            return true;
+        }
+
+        private static ExitVisualLayout FromZEnd(float3 min, float3 max, bool mouthAtMinZ)
+        {
+            float mouthZ = mouthAtMinZ ? min.z : max.z;
+            var size = max - min;
             var rotation = quaternion.RotateY(math.radians(mouthAtMinZ ? -90f : 90f));
             var authoredMouth = new float3((min.x + max.x) * 0.5f, 0f, mouthZ);
             var offset = new float3(NativeMouthX, 0f, 0f) - math.rotate(rotation, authoredMouth);
-            layout = new ExitVisualLayout(rotation, offset, size.z, size.x);
-            return true;
+            return new ExitVisualLayout(rotation, offset, size.z, size.x);
         }
     }
 }

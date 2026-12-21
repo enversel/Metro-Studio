@@ -146,7 +146,7 @@ namespace MetroStudio
 
 
         /// <summary>
-        /// Phase-2 exits: actual Type1 footprint when available, or the
+        /// Phase-2 exits: selected asset footprint when available, or the
         /// vanilla stair box outline with its number drawn as ground-plane
         /// digit strokes, a dashed preview line to the nearest
         /// platform, and the cursor ghost (red when the exit limit
@@ -155,14 +155,13 @@ namespace MetroStudio
         private void DrawExits(OverlayRenderSystem.Buffer buffer, float w)
         {
             var clones = World.GetExistingSystemManaged<StationClonePrefabSystem>();
-            var layout = clones == null ? default : clones.TypeOneLayout;
             bool split = MetroStudioToolSystem.IsSplitB1PlatformPlan();
-            if (ReleaseDiagnostics.VanillaB1) layout = default;
             foreach (var e in BuilderState.Exits.Exits)
             {
                 var centre = new float3((float)e.X, (float)e.GroundY + 0.6f, (float)e.Z);
                 DrawExitFootprint(buffer, w, centre, (float)e.AngleDeg, e.Number,
-                    ExitColor, false, split && BuilderState.Exits.Count == 1 ? default : layout);
+                    ExitColor, false, clones == null || ReleaseDiagnostics.VanillaB1 ? default
+                        : clones.SelectedExitLayout(e.AssetKind, split && BuilderState.Exits.Count == 1));
                 DrawExitMouth(buffer, w, centre, (float)e.AngleDeg, true);
                 DrawConnection(buffer, w, centre, ExitColor);
             }
@@ -178,7 +177,8 @@ namespace MetroStudio
             var color = canPlace ? ExitGhost : GhostFull;
             DrawExitFootprint(buffer, w, ghostCentre, (float)BuilderState.GhostAngleDeg,
                 BuilderState.Exits.NextNumber, color, !canPlace,
-                split && BuilderState.Exits.Count == 0 ? default : layout);
+                clones == null || ReleaseDiagnostics.VanillaB1 ? default
+                    : clones.SelectedExitLayout(BuilderState.ExitAsset, split && BuilderState.Exits.Count == 0));
             DrawConnection(buffer, w, ghostCentre,
                 canPlace ? ConnectLine : GhostFull);
             DrawExitMouth(buffer, w, ghostCentre, (float)BuilderState.GhostAngleDeg, canPlace);

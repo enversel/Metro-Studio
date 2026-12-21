@@ -20,6 +20,7 @@ namespace MetroStudio
 
         /// <summary>Placed exits (phase 2 records; entities come later).</summary>
         public static readonly ExitPlan Exits = new ExitPlan();
+        public static ExitAssetKind ExitAsset = ExitAssetKind.Type1;
 
         /// <summary>Heading for the next placement, in degrees.</summary>
         public static double AngleDeg;

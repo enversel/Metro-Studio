@@ -74,5 +74,9 @@
   "overlay.splitB1Preview": "Le jeu n’a pas raccordé la sortie ou le quai. Aucun élément n’a été construit. Consultez le journal.",
   "overlay.probePlan": "Le test comparatif B1 exige un seul quai souterrain au niveau −20 m.",
   "overlay.doneManualUtilities": "Station construite. Raccordez le puits central aux réseaux de la ville avec un câble souterrain basse tension et une canalisation combinée d’eau potable et d’eaux usées.",
-  "overlay.doneNoRoad": "Station construite. Le jeu n’a pas encore relié l’entrée principale à une route. Vérifiez les services et l’accès des voyageurs."
+  "overlay.doneNoRoad": "Station construite. Le jeu n’a pas encore relié l’entrée principale à une route. Vérifiez les services et l’accès des voyageurs.",
+  "exit.asset": "Modèle d’accès",
+  "exit.assetType1": "Type 1 · Escalier",
+  "exit.assetType2": "Type 2 · Auvent",
+  "exit.assetUnavailable": "Ressource non chargée"
 }

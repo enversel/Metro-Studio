@@ -80,5 +80,9 @@
   "overlay.platforms.many": "{0} peronów",
   "overlay.exits.one": "{0} wyjście",
   "overlay.exits.few": "{0} wyjścia",
-  "overlay.exits.many": "{0} wyjść"
+  "overlay.exits.many": "{0} wyjść",
+  "exit.asset": "Model wejścia",
+  "exit.assetType1": "Typ 1 · Schody",
+  "exit.assetType2": "Typ 2 · Zadaszenie",
+  "exit.assetUnavailable": "Nie załadowano zasobu"
 }

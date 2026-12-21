@@ -74,5 +74,9 @@
   "overlay.splitB1Preview": "The game did not connect the exit or platform. No parts were built. Check the log.",
   "overlay.probePlan": "The B1 comparison test needs exactly one underground platform at -20 m.",
   "overlay.doneManualUtilities": "Station built. Connect the shaft core to the city using a low-voltage ground cable and a combined water and sewage pipe.",
-  "overlay.doneNoRoad": "Station built. The game has not linked the main entrance to a road yet. Check services and passenger access."
+  "overlay.doneNoRoad": "Station built. The game has not linked the main entrance to a road yet. Check services and passenger access.",
+  "exit.asset": "Entrance asset",
+  "exit.assetType1": "Type 1 · Stairs",
+  "exit.assetType2": "Type 2 · Canopy",
+  "exit.assetUnavailable": "Asset not loaded"
 }

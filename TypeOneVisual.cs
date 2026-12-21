@@ -15,9 +15,15 @@ namespace MetroStudio
         private static bool TryMeasureLayout(BuildingPrefab donor, out ExitVisualLayout layout)
         {
             layout = default;
+            return TryMeasureBounds(donor, out var min, out var max)
+                && ExitVisualLayout.TryCreate(min, max, out layout);
+        }
+
+        private static bool TryMeasureBounds(BuildingPrefab donor, out float3 min, out float3 max)
+        {
+            min = new float3(float.PositiveInfinity);
+            max = new float3(float.NegativeInfinity);
             if (donor.m_Meshes == null) return false;
-            var min = new float3(float.PositiveInfinity);
-            var max = new float3(float.NegativeInfinity);
             foreach (var slot in donor.m_Meshes)
             {
                 if (slot == null || slot.m_IsPlaceholder || slot.m_RequireState != default
@@ -33,7 +39,7 @@ namespace MetroStudio
                     max = math.max(max, p);
                 }
             }
-            return ExitVisualLayout.TryCreate(min, max, out layout);
+            return math.all(math.isfinite(min)) && math.all(math.isfinite(max));
         }
 
         private void SetTypeOneLayout(BuildingPrefab donor, ExitVisualLayout layout)
@@ -165,7 +171,7 @@ namespace MetroStudio
             }
         }
 
-        private bool TryCopyVisual(BuildingPrefab exit, BuildingPrefab donor, ExitVisualLayout layout)
+        private bool TryCopyVisual(BuildingPrefab exit, BuildingPrefab donor, ExitVisualLayout layout, bool dim = true)
         {
             var meshes = donor.m_Meshes;
             if (meshes == null || meshes.Length == 0) return false;
@@ -198,7 +204,7 @@ namespace MetroStudio
                 };
             }
             if (!visible) return false;
-            if (layout.Active)
+            if (layout.Active && dim)
                 for (int i = 0; i < copy.Length; ++i)
                     copy[i].m_Mesh = DimTypeOneRender(copy[i].m_Mesh, i);
             exit.m_Meshes = copy;
