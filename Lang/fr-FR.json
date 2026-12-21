@@ -78,5 +78,6 @@
   "exit.asset": "Modèle d’accès",
   "exit.assetType1": "Type 1 · Escalier",
   "exit.assetType2": "Type 2 · Auvent",
+  "exit.assetVanilla": "Par défaut · Escaliers",
   "exit.assetUnavailable": "Ressource non chargée"
 }

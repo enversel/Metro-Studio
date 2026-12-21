@@ -2,9 +2,14 @@
 
 The dropdown appears only during **Place exits**. Choose an asset before each
 click: it is recorded on that exit, not applied retroactively to earlier exits.
-Both assets align their street-facing end to the existing pedestrian ramp mouth.
-The footprint uses actual measured mesh bounds and follows Q/E and fine rotation.
-The existing Type 1 donor and all existing station prefab names are unchanged.
+The two custom assets align their street-facing end to the existing pedestrian
+ramp mouth and use measured mesh bounds. The built-in **Default · Stairs** uses
+the original stock subway stairs and preview footprint with no additional asset
+mod. Its separate single-exit and shared-shaft prefabs preserve native
+pedestrian markers and the ramp, but remove decorative objects including
+benches and lights. All existing prefab identities are unchanged.
+Phase 3 and 4 keep the existing validation and 3D links but no longer list
+individual exit-to-platform connections in the panel.
 
 ## Type 2 import contract (asset editor)
 
@@ -37,4 +42,8 @@ Use a copy of a test save and enable Anarchy and both entrance asset mods.
 3. Verify citizens can use both models to access platforms. Save and
    reload with both mods enabled and recheck the meshes and terrain openings.
 4. On a separate empty test save, disable only the Type 2 donor. Confirm
-   Type 2 is unavailable and Type 1 can still be built.
+   Type 2 is unavailable and Type 1 and Default · Stairs can still be built.
+5. Build one -20 m station with only Default · Stairs, then a two-level
+   station using all three options. Check the stock stairs, no benches or
+   lamps, usable access, and persistence on reload. Confirm the connection
+   list is absent in phases 3 and 4 while the 3D preview remains visible.

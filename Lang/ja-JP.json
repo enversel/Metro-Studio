@@ -78,5 +78,6 @@
   "exit.asset": "出入口アセット",
   "exit.assetType1": "1型・階段",
   "exit.assetType2": "2型・屋根付き",
+  "exit.assetVanilla": "標準・階段入口",
   "exit.assetUnavailable": "アセット未読み込み"
 }

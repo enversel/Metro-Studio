@@ -78,5 +78,6 @@
   "exit.asset": "Entrance asset",
   "exit.assetType1": "Type 1 · Stairs",
   "exit.assetType2": "Type 2 · Canopy",
+  "exit.assetVanilla": "Default · Stairs",
   "exit.assetUnavailable": "Asset not loaded"
 }

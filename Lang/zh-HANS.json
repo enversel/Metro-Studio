@@ -78,5 +78,6 @@
   "exit.asset": "出入口资产",
   "exit.assetType1": "1 型 · 楼梯",
   "exit.assetType2": "2 型 · 雨棚",
+  "exit.assetVanilla": "默认 · 楼梯出入口",
   "exit.assetUnavailable": "资产未加载"
 }

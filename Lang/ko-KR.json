@@ -78,5 +78,6 @@
   "exit.asset": "출입구 에셋",
   "exit.assetType1": "1형 · 계단 출입구",
   "exit.assetType2": "2형 · 지붕형 출입구",
+  "exit.assetVanilla": "기본 · 계단 출입구",
   "exit.assetUnavailable": "에셋이 로드되지 않았어요"
 }

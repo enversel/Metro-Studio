@@ -15,6 +15,11 @@ namespace MetroStudio
         private const string B1TypeOneName = "MetroStudio B1 Street Access Type1";
         private const string B1TypeTwoName = "MetroStudio B1 Street Access Type2";
 
+        private const string StockStairsName = "MetroStudio Stock Stair Access";
+        private const string B1StockStairsName = "MetroStudio B1 Stock Stair Access";
+
+        private Entity _stockStairs;
+        private Entity _b1StockStairs;
         private Entity _alignedTypeTwo;
         private Entity _b1TypeOne;
         private Entity _b1TypeTwo;
@@ -23,11 +28,15 @@ namespace MetroStudio
         private int _nextSelectorCheck;
         private bool _sawInvalidTypeTwo;
 
+        internal bool CanUseStockStairs => IsReady(_stockStairs) && IsReady(_b1StockStairs);
+
         internal bool CanUseTypeTwo => _typeTwoLayout.Active
             && IsReady(_alignedTypeTwo) && IsReady(_b1TypeTwo);
 
         internal Entity SelectedExitPrefab(ExitAssetKind kind, bool split)
         {
+            if (kind == ExitAssetKind.VanillaStairs)
+                return CanUseStockStairs ? (split ? _b1StockStairs : _stockStairs) : Entity.Null;
             if (kind == ExitAssetKind.Type2)
                 return CanUseTypeTwo ? (split ? _b1TypeTwo : _alignedTypeTwo) : Entity.Null;
             return split
@@ -37,6 +46,8 @@ namespace MetroStudio
 
         internal ExitVisualLayout SelectedExitLayout(ExitAssetKind kind, bool split)
         {
+            // The original default footprint is the stock stair preview.
+            if (kind == ExitAssetKind.VanillaStairs) return default;
             if (kind == ExitAssetKind.Type2)
                 return CanUseTypeTwo ? _typeTwoLayout : default;
             return split && !IsReady(_b1TypeOne) ? default : TypeOneLayout;
@@ -51,7 +62,8 @@ namespace MetroStudio
 
         private void UpdateExitSelectorPrefabs()
         {
-            if (_b1TypeOne != Entity.Null && _b1TypeTwo != Entity.Null && _alignedTypeTwo != Entity.Null)
+            if (_stockStairs != Entity.Null && _b1StockStairs != Entity.Null
+                && _b1TypeOne != Entity.Null && _b1TypeTwo != Entity.Null && _alignedTypeTwo != Entity.Null)
                 return;
             int frame = UnityEngine.Time.frameCount;
             if (frame < _nextSelectorCheck) return;
@@ -60,6 +72,12 @@ namespace MetroStudio
             {
                 var source = FindSource(SourceName);
                 if (source == null) return;
+                // The stock stairs must load even without either optional custom donor.
+                if (_stockStairs == Entity.Null)
+                    _stockStairs = FindOrRegisterStockStairs(source, StockStairsName, stationRoot: false);
+                if (_b1StockStairs == Entity.Null)
+                    _b1StockStairs = FindOrRegisterStockStairs(source, B1StockStairsName, stationRoot: true);
+
                 if (_b1TypeOne == Entity.Null && TypeOneLayout.Active)
                 {
                     var donor = FindSource(TypeOneName);
@@ -96,6 +114,15 @@ namespace MetroStudio
                 if (!_sawInvalidTypeTwo) Mod.log.Warn("[exit selector] " + e.Message);
                 _sawInvalidTypeTwo = true;
             }
+        }
+
+        private Entity FindOrRegisterStockStairs(BuildingPrefab source, string name, bool stationRoot)
+        {
+            var existing = FindExisting(name);
+            if (existing != Entity.Null) return existing;
+            // Keep native stair mesh, access markers and pedestrian subnet.
+            // No decorative subobjects (including benches/lights), stops or rail.
+            return Register(MakeExitClone(source, stationRoot, customName: name, cleanStockStairs: true));
         }
 
         private Entity FindOrRegisterSelectedExit(BuildingPrefab source, BuildingPrefab donor,

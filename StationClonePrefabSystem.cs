@@ -544,14 +544,14 @@ namespace MetroStudio
 
         /// <summary>Entrance only: no track, no stops, no station.</summary>
         private BuildingPrefab MakeExitClone(BuildingPrefab source, bool stationRoot = false,
-            bool align = false, string customName = null)
+            bool align = false, string customName = null, bool cleanStockStairs = false)
         {
             var clone = (BuildingPrefab)source.Clone(customName ??
                 (stationRoot ? AccessB1RootName : align ? AlignedExitName : ExitPrefabName));
             PruneSubObjects(clone, keep: info =>
                 info != null && info.m_Position.y > -10f
                 && NameOf(info.m_Object) != "Integrated Subway Stop - Middle"
-                && (!align || IsPedestrianExitMarker(info)));
+                && (!(align || cleanStockStairs) || IsPedestrianExitMarker(info)));
             PruneSubNets(clone, keep: info =>
                 NameOf(info.m_NetPrefab) == "Invisible Pedestrian Path");
 

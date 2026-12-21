@@ -84,5 +84,6 @@
   "exit.asset": "Model wejścia",
   "exit.assetType1": "Typ 1 · Schody",
   "exit.assetType2": "Typ 2 · Zadaszenie",
+  "exit.assetVanilla": "Domyślne · Schody",
   "exit.assetUnavailable": "Nie załadowano zasobu"
 }

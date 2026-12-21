@@ -18,6 +18,7 @@ export const angleDeg$ = bindValue<number>(MOD, "AngleDeg", 0);
 export const nextExitNumber$ = bindValue<number>(MOD, "NextExitNumber", 1);
 export const exitDistance$ = bindValue<number>(MOD, "ExitDistance", -1);
 export const exitAsset$ = bindValue<number>(MOD, "ExitAsset", 0);
+export const stockStairsAvailable$ = bindValue<boolean>(MOD, "StockStairsAvailable", false);
 export const typeTwoAvailable$ = bindValue<boolean>(MOD, "TypeTwoAvailable", false);
 export const setExitAsset = (asset: number) => trigger(MOD, "SetExitAsset", asset);
 export const maxExits$ = bindValue<number>(MOD, "MaxExits", 12);

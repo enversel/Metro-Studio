@@ -78,5 +78,6 @@
   "exit.asset": "Modelo de acceso",
   "exit.assetType1": "Tipo 1 · Escaleras",
   "exit.assetType2": "Tipo 2 · Cubierta",
+  "exit.assetVanilla": "Predeterminada · Escaleras",
   "exit.assetUnavailable": "Recurso no cargado"
 }

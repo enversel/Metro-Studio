@@ -56,7 +56,13 @@ class Fixture {
         Check(a.AssetKind == ExitAssetKind.Type1 && b.AssetKind == ExitAssetKind.Type2);
         Check(exits.UndoLast().AssetKind == ExitAssetKind.Type2);
         b = exits.TryAdd(1652.535, 281.2959, 285.2012, 120, 10, ExitAssetKind.Type2);
+        var stock = exits.TryAdd(1672.535, 285.2959, 285.2012, 45, 10, ExitAssetKind.VanillaStairs);
+        Check(stock.Number == 3 && stock.AssetKind == ExitAssetKind.VanillaStairs);
         Check(exits.Exits[0].AssetKind == ExitAssetKind.Type1);
+        Check(exits.Exits[1].AssetKind == ExitAssetKind.Type2);
+        Check(exits.UndoLast().AssetKind == ExitAssetKind.VanillaStairs);
+        Check((int)ExitAssetKind.Type1 == 0 && (int)ExitAssetKind.Type2 == 1
+            && (int)ExitAssetKind.VanillaStairs == 2);
         Check(b.Number == 2 && b.GroundY == 285.2012 && b.X == 1652.535
             && b.Z == 281.2959 && b.AngleDeg == 120);
         foreach (float dy in new[] { (float)(b.GroundY - a.GroundY), -5f, 0f }) {

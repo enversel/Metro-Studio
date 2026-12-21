@@ -39,6 +39,7 @@ namespace MetroStudio
         private ValueBinding<int> _exitDistance;
         private ValueBinding<int> _exitAsset;
         private ValueBinding<bool> _typeTwoAvailable;
+        private ValueBinding<bool> _stockStairsAvailable;
         private ValueBinding<int> _maxExits;
         private ValueBinding<int> _exitMaxDistance;
         private ValueBinding<bool> _validationOk;
@@ -65,6 +66,7 @@ namespace MetroStudio
             AddBinding(_exitDistance = new ValueBinding<int>(Group, "ExitDistance", -1));
             AddBinding(_exitAsset = new ValueBinding<int>(Group, "ExitAsset", 0));
             AddBinding(_typeTwoAvailable = new ValueBinding<bool>(Group, "TypeTwoAvailable", false));
+            AddBinding(_stockStairsAvailable = new ValueBinding<bool>(Group, "StockStairsAvailable", false));
             AddBinding(_maxExits = new ValueBinding<int>(Group, "MaxExits", 12));
             AddBinding(_exitMaxDistance = new ValueBinding<int>(Group, "ExitMaxDistance", 200));
             AddBinding(_validationOk = new ValueBinding<bool>(Group, "ValidationOk", false));
@@ -133,7 +135,10 @@ namespace MetroStudio
             var clones = World.GetExistingSystemManaged<StationClonePrefabSystem>();
             bool canUseTypeTwo = !ReleaseDiagnostics.VanillaB1 && clones != null && clones.CanUseTypeTwo;
             if (_typeTwoAvailable.value != canUseTypeTwo) _typeTwoAvailable.Update(canUseTypeTwo);
-            if (!canUseTypeTwo && BuilderState.ExitAsset == ExitAssetKind.Type2)
+            bool canUseStockStairs = !ReleaseDiagnostics.VanillaB1 && clones != null && clones.CanUseStockStairs;
+            if (_stockStairsAvailable.value != canUseStockStairs) _stockStairsAvailable.Update(canUseStockStairs);
+            if ((!canUseTypeTwo && BuilderState.ExitAsset == ExitAssetKind.Type2)
+                || (!canUseStockStairs && BuilderState.ExitAsset == ExitAssetKind.VanillaStairs))
                 BuilderState.ExitAsset = ExitAssetKind.Type1;
             if (_exitAsset.value != (int)BuilderState.ExitAsset)
                 _exitAsset.Update((int)BuilderState.ExitAsset);
@@ -145,7 +150,8 @@ namespace MetroStudio
                 return;
             SyncExitAsset();
             if (value == (int)ExitAssetKind.Type1
-                || (value == (int)ExitAssetKind.Type2 && _typeTwoAvailable.value))
+                || (value == (int)ExitAssetKind.Type2 && _typeTwoAvailable.value)
+                || (value == (int)ExitAssetKind.VanillaStairs && _stockStairsAvailable.value))
             {
                 BuilderState.ExitAsset = (ExitAssetKind)value;
                 _exitAsset.Update(value);

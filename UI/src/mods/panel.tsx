@@ -7,6 +7,7 @@ import {
   exitAsset$,
   setExitAsset,
   typeTwoAvailable$,
+  stockStairsAvailable$,
   exitMaxDistance$,
   maxExits$,
   nextExitNumber$,
@@ -24,7 +25,6 @@ import {
   validationNumber$,
   buildStatus$,
   confirmBuild,
-  walkDiag$,
   builtWalkDiag$,
 } from "./bindings";
 import { useText } from "./text";
@@ -87,31 +87,34 @@ const ExitAssetDropdown = () => {
   const t = useText();
   const current = useValue(exitAsset$);
   const typeTwo = useValue(typeTwoAvailable$);
+  const stockStairs = useValue(stockStairsAvailable$);
   const [expanded, setExpanded] = useState(false);
   const title = t("exit.asset", "Entrance asset");
   const options = [
-    t("exit.assetType1", "Type 1 · Stairs"),
-    t("exit.assetType2", "Type 2 · Canopy"),
+    { id: 0, label: t("exit.assetType1", "Type 1 · Stairs"), available: true },
+    { id: 1, label: t("exit.assetType2", "Type 2 · Canopy"), available: typeTwo },
+    { id: 2, label: t("exit.assetVanilla", "Default · Stairs"), available: stockStairs },
   ];
+  const selected = options.find(({ id }) => id === current) ?? options[0];
   return (
     <div className={styles.assetPicker} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node)) setExpanded(false);
     }}>
       <div className={styles.assetLabel}>{title}</div>
       <button type="button" className={styles.assetToggle}
-        aria-label={title + ": " + options[current]}
+        aria-label={title + ": " + selected.label}
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}>
-        <span>{options[current]}</span><span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
+        <span>{selected.label}</span><span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
       </button>
       {expanded && (
         <div className={styles.assetOptions}>
-          {options.map((label, index) => (
-            <button type="button" key={index} className={styles.assetOption}
-              disabled={index === 1 && !typeTwo} aria-pressed={index === current}
-              onClick={() => { setExitAsset(index); setExpanded(false); }}>
-              {label}{index === current ? " ✓" : ""}
-              {index === 1 && !typeTwo && (
+          {options.map(({ id, label, available }) => (
+            <button type="button" key={id} className={styles.assetOption}
+              disabled={!available} aria-pressed={id === current}
+              onClick={() => { setExitAsset(id); setExpanded(false); }}>
+              {label}{id === current ? " ✓" : ""}
+              {!available && (
                 <span className={styles.assetUnavailable}>
                   {t("exit.assetUnavailable", "Asset not loaded")}
                 </span>
@@ -142,7 +145,6 @@ export const MetroStudioPanel = () => {
   const validationNumber = useValue(validationNumber$);
   const buildStatus = useValue(buildStatus$);
   const canConfirmBuild = !["building", "done", "probeDone", "partial"].includes(buildStatus);
-  const walkDiag = useValue(walkDiag$);
   const builtWalkDiag = useValue(builtWalkDiag$);
 
   // Draggable window: position in px, kept in state so it survives
@@ -336,16 +338,7 @@ export const MetroStudioPanel = () => {
         </div>
       )}
 
-      {phase >= 3 && (
-        <>
-          <div className={styles.diagTitle}>
-            {t("diag.title", "Pedestrian connection check")}
-          </div>
-          <WalkDiagLines encoded={walkDiag} />
-        </>
-      )}
-
-      {platforms === 0 && builtWalkDiag && (
+      {phase < 3 && platforms === 0 && builtWalkDiag && (
         <>
           <div className={styles.diagTitle}>
             {t("diag.builtTitle", "Built station: pedestrian check")}

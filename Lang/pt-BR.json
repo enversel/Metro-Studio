@@ -78,5 +78,6 @@
   "exit.asset": "Modelo de entrada",
   "exit.assetType1": "Tipo 1 · Escada",
   "exit.assetType2": "Tipo 2 · Cobertura",
+  "exit.assetVanilla": "Padrão · Escadas",
   "exit.assetUnavailable": "Asset não carregado"
 }

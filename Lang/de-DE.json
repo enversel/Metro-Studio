@@ -78,5 +78,6 @@
   "exit.asset": "Eingangsmodell",
   "exit.assetType1": "Typ 1 · Treppe",
   "exit.assetType2": "Typ 2 · Überdacht",
+  "exit.assetVanilla": "Standard · Treppe",
   "exit.assetUnavailable": "Asset nicht geladen"
 }

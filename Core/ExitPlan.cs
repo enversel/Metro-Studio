@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace MetroStudio.Core
 {
-    public enum ExitAssetKind { Type1 = 0, Type2 = 1 }
+    public enum ExitAssetKind { Type1 = 0, Type2 = 1, VanillaStairs = 2 }
 
     /// <summary>
     /// One placed exit (phase 2 record). Temporary entrance footprint:
